@@ -273,6 +273,29 @@ it('several queries of too many parts share the room: each has its highest and i
   expect(screen.queryByText(/^Showing \d+ of/)).toBeNull();
 });
 
+it('several queries of too many lines share the room too, and a line left out for it isn’t called gone', async () => {
+  const shown = serverOf(1200, (i) => i + 1);
+  const p = await open(url('stub_wide', '&q=stub_wide&shown=all&cmp=1d'), (a, r) =>
+    r.top?.keep === undefined
+      ? shown(a, r)
+      : // All of the lines of now were there.
+        shown(a, { ...r, top: { k: 500, by: 'mean' } }),
+  );
+  await menu('500 of 2,400');
+  expect(await screen.findByRole('heading', { name: '500 of 2,400 series' })).toBeVisible();
+  const names = bodyRows().map((r) => r.textContent);
+  expect(names).toHaveLength(500);
+  for (const letter of ['A', 'B'])
+    expect(names.filter((x) => x.includes(`${letter} · `))).toHaveLength(250);
+  expect(names.some((x) => x.includes('Other'))).toBe(false);
+  await waitFor(() => {
+    expect(p.asked.filter((r) => r.top?.keep !== undefined)).toHaveLength(2);
+  });
+  await act(() => new Promise((done) => setTimeout(done, 200)));
+  expect(screen.queryByText(/gone now|had no data/)).toBeNull();
+  expect(screen.queryByText(/^Showing \d+ of/)).toBeNull();
+});
+
 it('beside a range that the source worked out nothing is said of a top', async () => {
   await open(url('stub_wide', '&shown=range'), (a) => ({
     ...a,

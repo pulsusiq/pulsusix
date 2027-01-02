@@ -181,15 +181,19 @@ test.describe('e2e:prom-page-several (server)', () => {
     const before = reads.length;
     // In one request it was asked for once.
     const k = reads[0]?.top?.k;
-    expect(reads.filter((r) => r.top?.k === k && r.to >= Date.parse(TO))).toHaveLength(1);
+    const whole = () => reads.filter((r) => r.top?.k === k && r.to >= Date.parse(TO));
+    expect(whole()).toHaveLength(1);
     expect(pair()[1]).toBe(1);
     await page.getByRole('button', { name: 'Refresh now' }).click();
     await expect.poll(() => pair()[1]).toBe(2);
     await page.waitForTimeout(800);
     expect(pair()[1]).toBe(2);
-    // No part of any time is read twice.
-    const parts = reads.slice(before).map((r) => [r.from, r.to, r.step_ms].join());
-    expect(new Set(parts).size).toBe(parts.length);
+    expect(whole()).toHaveLength(1);
+    // No part of any time is read twice, neither before the refresh nor for it.
+    for (const some of [reads.slice(0, before), reads.slice(before)]) {
+      const parts = some.map((r) => [r.from, r.to, r.step_ms].join());
+      expect(new Set(parts).size).toBe(parts.length);
+    }
     expect(new Set(reads.map((r) => r.query)).size).toBe(1);
   });
 

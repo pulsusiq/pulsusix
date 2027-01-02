@@ -80,8 +80,6 @@ test.describe('e2e:logs-open looks', () => {
         expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
         await animationsDone(page);
         expect(await axeSerious(page)).toEqual([]);
-        await page.screenshot({ path: test.info().outputPath('start.png') });
-        // From the text of the query the next stop below it.
         const box = page.getByRole('combobox', { name: 'Search the logs' });
         await page.keyboard.press('/');
         await expect(box).toBeFocused();
@@ -116,6 +114,26 @@ test.describe('e2e:logs-open looks', () => {
       });
 });
 
+/** The server's query for everything, once `when` is there. */
+const begins = (page: Page, when?: Promise<void>) =>
+  page.route(
+    (u) => u.pathname === '/api/dash/v1/query/logql/begin',
+    async (route) => {
+      await when;
+      await route.fulfill({
+        json: {
+          text: '{app=~".+", app!="edge"}',
+          label: 'app',
+          without: [{ value: 'edge' }],
+          covers: 'some',
+          measured: { from: 0, to: 1 },
+          pending: false,
+          as_of: 1,
+        },
+      });
+    },
+  );
+
 test.describe('e2e:logs-open waits', () => {
   test.skip(PREVIEW, NEEDS_BFF);
   test.use({ baseURL: HTTP_BFF });
@@ -124,6 +142,7 @@ test.describe('e2e:logs-open waits', () => {
     page,
   }) => {
     const asked: string[] = [];
+    await begins(page);
     page.on('request', (r) => {
       const { pathname } = new URL(r.url());
       if (pathname.startsWith('/api/dash/v1/query/logql/')) asked.push(pathname.slice(25));
@@ -144,23 +163,7 @@ test.describe('e2e:logs-open waits', () => {
     const asked = new Promise<void>((r) => {
       answer = r;
     });
-    await page.route(
-      (u) => u.pathname === '/api/dash/v1/query/logql/begin',
-      async (route) => {
-        await asked;
-        await route.fulfill({
-          json: {
-            text: '{app=~".+", app!="edge"}',
-            label: 'app',
-            without: [{ value: 'edge' }],
-            covers: 'some',
-            measured: { from: 0, to: 1 },
-            pending: false,
-            as_of: 1,
-          },
-        });
-      },
-    );
+    await begins(page, asked);
     await open(page, '/t/demo/query/logql');
     await add(page).click();
     await page.keyboard.type('timeout');

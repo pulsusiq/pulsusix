@@ -45,9 +45,9 @@ test.describe('e2e:csp-violations', () => {
         await dialog.getByRole('grid').waitFor();
         await page.keyboard.press('Escape');
         const menu = await openUserMenu(page);
-        await menu.getByRole('menuitem', { name: 'About Pulsus Dash' }).click();
+        await menu.getByRole('menuitem', { name: 'About PulsusIX' }).click();
         await page
-          .getByRole('dialog', { name: 'About Pulsus Dash' })
+          .getByRole('dialog', { name: 'About PulsusIX' })
           .getByRole('button', { name: 'Close' })
           .click();
       }

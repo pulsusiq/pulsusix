@@ -565,7 +565,7 @@ function within<T>(p: Promise<T>, ms: number): Promise<T> {
 function reservedRefusal(name: string, planned?: PlannedQuery | LogqlPlannedQuery): ApiError {
   return new ApiError(
     'queryInvalid',
-    `${name} is a reserved Pulsus Dash name and is not supported yet (it may appear only inside a string)`,
+    `${name} is a reserved PulsusIX name and is not supported yet (it may appear only inside a string)`,
     { detail: { hint: { reserved: name }, ...(planned === undefined ? {} : { planned }) } },
   );
 }

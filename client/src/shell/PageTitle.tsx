@@ -1,5 +1,5 @@
 /**
- * The page title shown in the header `<h1>` and in `document.title` ("<title> · Pulsus Dash").
+ * The page title shown in the header `<h1>` and in `document.title` ("<title> · PulsusIX").
  * Pages call `usePageTitle(title)`; outside the shell only `document.title` is set. What a page puts in `InTitle` stands in
  * the header in place of the title, which stays the heading for who can't see it.
  */

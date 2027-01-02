@@ -22,7 +22,7 @@ const (
 
 // The fixed values.
 const (
-	client        = "Pulsus Dash"
+	client        = "PulsusIX"
 	fallbackTitle = "Alert notification"
 	defaultSource = "pulsus-dash"
 )

@@ -174,7 +174,7 @@ const ROUTES: readonly (readonly [RegExp, string])[] = [
 
 /** The route pattern of `path` (§3.4), or `not-found` / `session-error` from the page heading. */
 export function routeOf(path: string, h1: string): string {
-  if (h1 === 'Pulsus Dash could not load your session') return 'session-error';
+  if (h1 === 'PulsusIX could not load your session') return 'session-error';
   for (const [re, name] of ROUTES) if (re.test(path)) return name;
   if (h1 === 'Page not found') return path.startsWith('/t/') ? '/t/:tenant/*' : 'not-found';
   return path;

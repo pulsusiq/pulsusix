@@ -11,7 +11,7 @@ test.describe('e2e:asset-origin', () => {
         await openPicker(page);
         await page.keyboard.press('Escape');
         const menu = await openUserMenu(page);
-        await menu.getByRole('menuitem', { name: 'About Pulsus Dash' }).click();
+        await menu.getByRole('menuitem', { name: 'About PulsusIX' }).click();
         await page.getByRole('button', { name: 'Close' }).click();
       }
     }

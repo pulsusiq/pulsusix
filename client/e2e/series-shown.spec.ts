@@ -51,9 +51,38 @@ test.describe('e2e:series-shown on a board (fake)', () => {
         grid: [0, 12, 6, 12],
         vis: { kind: 'line', legend, shown: 'range' },
       },
+      {
+        id: 'p-4',
+        title: 'Up and down',
+        text: 'd',
+        grid: [6, 12, 2, 12],
+        vis: {
+          kind: 'line',
+          legend,
+          shown: 'top10',
+          legendFormat: '{{pod}}',
+          options: { stack: 'normal' },
+          fields: {
+            overrides: [
+              {
+                match: { by: 'regex', pattern: 'pod-[0-9][13579]' },
+                set: { style: { transform: 'negativeY' } },
+              },
+            ],
+          },
+        },
+      },
+      {
+        id: 'p-5',
+        title: 'One column',
+        description: 'What it is',
+        text: 'e',
+        grid: [8, 12, 1, 12],
+        vis: { kind: 'line', legend },
+      },
     ]);
     await page.goto(boardUrl(uid));
-    await drawn(page, 3);
+    await drawn(page, 5);
   });
   test.afterEach(async ({ request }) => {
     await deleteBoard(request, uid);
@@ -87,9 +116,15 @@ test.describe('e2e:series-shown on a board (fake)', () => {
     const saved = (await (await request.get(`${BOARDS_API}/${uid ?? ''}`)).json()) as {
       spec: { panels: { vis: { shown?: string } }[] };
     };
-    expect(saved.spec.panels.map((p) => p.vis.shown)).toEqual([undefined, undefined, 'range']);
+    expect(saved.spec.panels.map((p) => p.vis.shown)).toEqual([
+      undefined,
+      undefined,
+      'range',
+      'top10',
+      undefined,
+    ]);
     await page.reload();
-    await drawn(page, 3);
+    await drawn(page, 5);
     await expect(menuOf(lines)).toHaveText('All 30');
   });
 
@@ -107,6 +142,23 @@ test.describe('e2e:series-shown on a board (fake)', () => {
       'Average',
       'Lowest',
     ]);
+  });
+
+  test('e2e:series-shown: a part for up and one for down, and a title that is read in a narrow panel', async ({
+    page,
+  }) => {
+    const p = panel(page, 'Up and down');
+    await p.scrollIntoViewIfNeeded();
+    await expect(p.getByText('Other (10), mirrored')).toHaveCount(1);
+    await expect(menuOf(p)).toHaveText('Top 10', { useInnerText: true });
+    await expect(menuOf(p)).toHaveAccessibleName(/Top 10 of 30 by average$/);
+    const isWhole = await p
+      .getByRole('heading', { name: 'Up and down' })
+      .evaluate((e) => e.scrollWidth <= e.clientWidth);
+    expect(isWhole).toBe(true);
+    // In the narrowest one the button is a sign, and as large as the other tools.
+    const box = await menuOf(panel(page, 'One column')).boundingBox();
+    expect(box?.width).toBeGreaterThanOrEqual(24);
   });
 
   test('e2e:series-shown: everybody’s choice is a setting of the panel, by keys', async ({
@@ -127,7 +179,7 @@ test.describe('e2e:series-shown on a board (fake)', () => {
     await page.keyboard.press('ControlOrMeta+S');
     await expect(editor.getByRole('status', { name: 'Save status' })).toHaveText('Saved');
     await page.reload();
-    await drawn(page, 3);
+    await drawn(page, 5);
     await expect(menuOf(panel(page, 'Lines'))).toHaveAccessibleName(
       'Series shown in Lines: Top 10 of 30 by average',
     );

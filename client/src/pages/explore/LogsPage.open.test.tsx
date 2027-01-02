@@ -140,7 +140,7 @@ describe('unit:logs-open', () => {
   it('the list says that it is read; when that fails another try opens it', async () => {
     const s = await open(undefined);
     let fail: () => void = () => undefined;
-    const real = s.api.logLabels;
+    const real = s.api.logLabels.bind(s.api);
     s.api.logLabels = () =>
       new Promise((_, reject) => {
         fail = () => {
@@ -292,12 +292,13 @@ describe('unit:logs-open', () => {
 
   it('a word that is no field is said, and nothing runs', async () => {
     const s = await open(undefined);
-    type('stats:502');
+    type('stats:bad');
     await enter();
     await s.begins[0]?.resolve(beginAnswer());
-    await lookedUp(s, ALL);
+    const all = fieldsAnswer();
+    await lookedUp(s, ALL, { ...all, sample: { ...all.sample, exact: true } });
     expect(queryOf(s)).toBeNull();
-    expect(box()).toHaveValue('stats:502');
+    expect(box()).toHaveValue('stats:bad');
     expect(screen.getByText(/There is no field stats/)).toBeInTheDocument();
     expect(isStart()).toBe(true);
     expect(s.logs).toHaveLength(0);
@@ -305,12 +306,13 @@ describe('unit:logs-open', () => {
 
   it('Clear and a change of the word end the looking up', async () => {
     const s = await open(undefined);
-    for (const end of [() => press('Clear'), () => Promise.resolve(type('x'))]) {
+    for (const end of ['Clear', 'x']) {
       type('status:502');
       await enter();
       await s.begins[0]?.resolve(beginAnswer());
       expect(isStart()).toBe(false);
-      await end();
+      if (end === 'Clear') await press(end);
+      else type(end);
       await flush();
       expect(isStart()).toBe(true);
     }

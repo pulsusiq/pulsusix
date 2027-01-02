@@ -4,7 +4,7 @@
  * Options with a `group` are shown in sections under that header (consecutive options of one group
  * are one section, `role="group"` named by it); the keyboard skips the headers.
  */
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import {
   Button as AriaButton,
   FieldError,
@@ -60,6 +60,9 @@ export interface SelectProps<K extends string> {
   placeholder?: string;
   options: readonly SelectOption<K>[];
   onChange: (value: K) => void;
+  /** It is opened, also without options: for options that are read only then. `reading` is what the list says meanwhile. */
+  onOpen?: () => void;
+  reading?: string | null;
   isDisabled?: boolean;
   /** Shown, and linked by aria-describedby, when set (T08-008). */
   error?: string | null;
@@ -72,11 +75,14 @@ export function Select<K extends string>({
   value,
   options,
   onChange,
+  onOpen,
+  reading = null,
   isDisabled = false,
   error,
   placeholder,
 }: SelectProps<K>) {
   const id = useId();
+  const [wantsOpen, setWantsOpen] = useState(false);
   const invalid = error !== null && error !== undefined;
   const item = (o: SelectOption<K>) => (
     <ListBoxItem key={o.id} id={o.id} textValue={o.label} className={cx(styles['option'])}>
@@ -91,6 +97,17 @@ export function Select<K extends string>({
     <AriaSelect
       value={value}
       onChange={onSelect}
+      {...(onOpen === undefined
+        ? {}
+        : {
+            allowsEmptyCollection: true,
+            // With nothing to show it stays shut, and opens as soon as there is something.
+            isOpen: wantsOpen && (options.length > 0 || reading !== null),
+            onOpenChange: (open: boolean) => {
+              setWantsOpen(open);
+              if (open) onOpen();
+            },
+          })}
       {...(placeholder === undefined ? {} : { placeholder })}
       disabledKeys={options.filter((o) => o.disabled === true).map((o) => o.id)}
       isDisabled={isDisabled}
@@ -119,7 +136,14 @@ export function Select<K extends string>({
       </AriaButton>
       <FieldError className={cx(styles['error'])}>{error}</FieldError>
       <Popover placement="bottom start" className={cx(styles['popover'])}>
-        <ListBox className={cx(styles['list'])}>
+        <ListBox
+          className={cx(styles['list'])}
+          {...(reading === null
+            ? {}
+            : {
+                renderEmptyState: () => <p className={cx(styles['reading'])}>{reading}</p>,
+              })}
+        >
           {sectionsOf(options).map((sec, i) =>
             sec.group === undefined ? (
               sec.options.map(item)

@@ -30,12 +30,15 @@ import {
   knownLabels,
   knownOf,
   longerRange,
+  probeOf,
   placeLabel,
   refusedFor,
   takesPlace,
+  withLabels,
 } from '../../explore/logs/choices';
 import { Draft, useDraft } from '../../explore/query/draft';
 import { gatedApi } from '../../explore/logs/gatedApi';
+import { focusByPage, isByPage } from '../../explore/logs/pageFocus';
 import { insteadOfText, planBox, type Notice } from '../../explore/logs/planBox';
 import { PAGE_READS, ReadGate } from '../../explore/query/readGate';
 import { everythingNote, useBegin } from '../../explore/logs/useBegin';
@@ -122,7 +125,7 @@ function focusLines(): void {
 function keepFocus(): void {
   const at = document.activeElement;
   if (at?.matches(':focus-visible') !== true || at.closest('[data-query]') !== null) return;
-  document.querySelector<HTMLElement>('[data-query] input[data-log-box]')?.focus();
+  focusByPage(document.querySelector<HTMLElement>('[data-query] input[data-log-box]'));
 }
 
 export function LogsPage(): JSX.Element {
@@ -168,7 +171,20 @@ function LogsView(): JSX.Element {
     }),
     [tenant, q, win, range, manualEpoch, exploreFilters.filters],
   );
-  const labels = useLogLabels(ask, null, '', true);
+  const empty = q.trim() === '';
+  // Without a query the names of the labels are read only once somebody needs them, for this time.
+  const [needed, setNeeded] = useState<string | null>(null);
+  const names = `${tenant}|${range}|${String(manualEpoch)}`;
+  if (needed !== null && (needed !== names || !empty)) setNeeded(null);
+  const labels = useLogLabels(ask, null, '', !empty || needed === names);
+  const { failed: noNames, retry: readNames } = labels;
+  const needNames = useCallback(() => {
+    if (empty) setNeeded(names);
+  }, [empty, names]);
+  const onNames = useCallback(() => {
+    if (noNames) readNames();
+    needNames();
+  }, [noNames, readNames, needNames]);
   // A name that a label or metadata has anywhere: more are safer than fewer (`EditOptions`).
   const labelNames = useMemo(
     () => (labels.values === null ? undefined : [...labels.values, 'detected_level']),
@@ -176,7 +192,6 @@ function LogsView(): JSX.Element {
   );
   const read = useMemo(() => readQuery(q), [q]);
   const counts = read.kind === 'metric';
-  const empty = q.trim() === '';
   /** Somebody asked for everything in this visit: all logs, or something that has no place to look in. */
   const [wanted, setWanted] = useState<{ readonly visit: string; readonly all: boolean } | null>(
     null,
@@ -205,10 +220,6 @@ function LogsView(): JSX.Element {
   useEffect(() => {
     if (everything !== null && isFilled && q !== everything) fill(q, everything);
   }, [everything, isFilled, q, fill]);
-  /** Nothing is searched until somebody asks. */
-  const isStart = empty && wanted === null;
-  /** What was asked for has no query to show lines of. */
-  const isStuck = empty && !isStart && begin.why !== null;
 
   // --- the run ---
 
@@ -295,11 +306,41 @@ function LogsView(): JSX.Element {
 
   // --- the fields ---
 
+  /** What the box waits for, and goes on by itself: the query for everything, the fields, the names of the labels. */
+  const [waits, setWaits] = useState<{
+    readonly for: 'place' | 'fields' | 'names';
+    readonly visit: string;
+    /** Without a query: the text and the edits of it that say in which lines the fields are looked up. */
+    readonly of?: { readonly text: string; readonly edits: readonly Edit[] };
+  } | null>(null);
+  // Words that may be fields are looked up before anything runs, so that the query runs once.
+  const unsure =
+    empty && waits?.for === 'fields' && waits.visit === visit() ? (waits.of ?? null) : null;
+  const probe = useMemo(
+    () => (unsure === null ? null : probeOf(unsure.text, unsure.edits, labelNames, everything)),
+    [unsure, labelNames, everything],
+  );
+  // At another time the query for everything is another.
+  if (probe?.ok === false && everything === null && wanted === null) {
+    setWanted({ visit: visit(), all: false });
+  }
+  /** Nothing is searched until somebody asks. */
+  const isStart = empty && wanted === null && unsure === null;
+  /** What was asked for has no query to show lines of. */
+  const isStuck = empty && wanted !== null && begin.why !== null;
   const lines = q.trim() !== '' && layout === 'streams' && refused === null;
-  const fields = useLogFields(ask, lines && state?.phase === 'streams');
+  const probed = probe?.ok === true ? probe.text : null;
+  const fieldsAsk = useMemo(() => (probed === null ? ask : { ...ask, q: probed }), [ask, probed]);
+  const fields = useLogFields(fieldsAsk, probed !== null || (lines && state?.phase === 'streams'));
   const known = useMemo<KnownFields | null>(() => {
     // It is changed in its text only: nothing to wait for.
     if (counts) return knownLabels([]);
+    if (unsure !== null) {
+      if (probed === null) return null;
+      if (fields.answer !== null && !fields.waiting)
+        return withLabels(knownOf(fields.answer, labels.values ?? []), labels.values ?? []);
+      return fields.failed ? knownLabels(labels.values ?? []) : null;
+    }
     if (q.trim() === '')
       return labels.values === null && !labels.failed ? null : knownLabels(labels.values ?? []);
     if (fields.answer !== null && !fields.waiting)
@@ -310,7 +351,7 @@ function LogsView(): JSX.Element {
     return fields.answer === null
       ? knownLabels(labels.values ?? [])
       : { ...knownOf(fields.answer), complete: false };
-  }, [q, counts, labels.values, labels.failed, fields, state?.phase, stopped]);
+  }, [q, counts, unsure, probed, labels.values, labels.failed, fields, state?.phase, stopped]);
 
   const fieldKeys = useMemo(
     () =>
@@ -334,11 +375,6 @@ function LogsView(): JSX.Element {
   const [notices, setNotices] = useState<readonly Notice[]>(NO_NOTICES);
   /** The fields that the box was read with: its notices are about these, not about those of the query that came of it. */
   const readWith = useRef<KnownFields | null>(null);
-  /** The box waits for the query for everything, or for the fields, and goes on by itself. */
-  const [waits, setWaits] = useState<{
-    readonly for: 'place' | 'fields';
-    readonly visit: string;
-  } | null>(null);
   /** A press that waits for the query for everything. */
   const [later, setLater] = useState<{
     readonly text: string;
@@ -350,8 +386,9 @@ function LogsView(): JSX.Element {
     (text: string) => {
       box.set(text);
       setWaits(null);
+      needNames();
     },
-    [box],
+    [box, needNames],
   );
   const want = useCallback(
     (all: boolean) => {
@@ -391,12 +428,32 @@ function LogsView(): JSX.Element {
   );
   const submit = useCallback(
     (text: string) => {
-      const plan = planBox(text, known, q.trim() === '');
+      const isStart = now().trim() === '';
+      // The fields have been looked up, or couldn't be.
+      const isTold = unsure !== null && known !== null;
+      const plan = planBox(text, known, isStart && !isTold);
       readWith.current = known;
       if (plan.kind === 'query') {
         run(plan.text);
         box.set('');
         setNotices(NO_NOTICES);
+        return;
+      }
+      if (isStart && plan.waits) {
+        box.set(text);
+        setNotices(NO_NOTICES);
+        if (known === null) {
+          needNames();
+          setWaits({ for: 'names', visit: visit() });
+          return;
+        }
+        const of = { text: draft.get(), edits: plan.edits };
+        const at = probeOf(of.text, of.edits, labelNames, everything);
+        if (!at.ok) {
+          setNotices(refusal(at.reason));
+          if (at.reason !== 'needs-label' || everything !== null) return;
+        }
+        setWaits({ for: 'fields', visit: visit(), of });
         return;
       }
       if (plan.edits.length > 0) {
@@ -413,18 +470,16 @@ function LogsView(): JSX.Element {
       box.set(plan.rest);
       setWaits(plan.waits ? { for: 'fields', visit: visit() } : null);
       setNotices(plan.notices);
-      // Which words are fields only the lines can tell.
-      if (plan.waits && now().trim() === '') {
-        want(false);
-        if (plan.notices.length === 0) setNotices(LOOKING);
-      }
     },
-    [known, q, now, run, apply, box, everything, refusal, visit, want],
+    [known, unsure, now, run, apply, box, draft, labelNames, everything, refusal, visit, needNames],
   );
   // What waited goes on when there is a query to look in, or the fields are known.
-  const latest = useRef({ submit, edit, waits });
+  const withdraw = useCallback(() => {
+    setWanted(null);
+  }, []);
+  const latest = useRef({ submit, edit, waits, withdraw });
   useEffect(() => {
-    latest.current = { submit, edit, waits };
+    latest.current = { submit, edit, waits, withdraw };
   });
   useEffect(() => {
     if (everything === null || later === null || later.visit !== visit()) return;
@@ -437,17 +492,25 @@ function LogsView(): JSX.Element {
       l.waits !== null &&
       // Another query came: what it was written for is gone, and it stays in the box.
       l.waits.visit === visit() &&
-      (l.waits.for === 'place' ? everything !== null || !empty : known !== null && !empty);
+      (l.waits.for === 'place'
+        ? everything !== null || !empty
+        : // Of a query that is on its way the fields aren't known yet.
+          known !== null && (!empty || l.waits.for === 'names' || l.waits.of !== undefined));
     if (goesOn) l.submit(box.get());
   }, [known, empty, everything, box, visit]);
+  const noProbe = probe?.ok === false && everything !== null ? probe.reason : null;
+  if (noProbe !== null) {
+    // With the query for everything it can't be done either.
+    setWaits(null);
+    setNotices(whyNot(noProbe));
+  }
   // Behind those that wait: what came of them has everything in it already.
   useEffect(() => {
     if (everything === null || wanted === null || now() !== '') return;
-    const { waits: w } = latest.current;
-    if (wanted.all || (w?.for === 'fields' && w.visit === visit())) fill('', everything, true);
+    if (wanted.all) fill('', everything, true);
     // What it was for has been withdrawn.
-    else setWanted(null);
-  }, [everything, wanted, now, fill, visit]);
+    else if (unsure === null) latest.current.withdraw();
+  }, [everything, wanted, unsure, now, fill]);
   const { why, retry } = begin;
   const onAll = useCallback(
     (e: PressEvent) => {
@@ -715,8 +778,10 @@ function LogsView(): JSX.Element {
       if (inTextField(target) && !own) return;
       if (target instanceof Element && target.closest('[role="dialog"]') !== null) return;
       const mod = e.metaKey || e.ctrlKey;
-      if (e.key === '/' && !mod && !own) boxRef.current?.focus();
-      else if (!mod && !own && ['j', 'k', 'a'].includes(e.key)) {
+      if (e.key === '/' && !mod && !own) {
+        needNames();
+        boxRef.current?.focus();
+      } else if (!mod && !own && ['j', 'k', 'a'].includes(e.key)) {
         // In a grid or a tree the letters are its own.
         if (target instanceof Element && target.closest('[role="grid"], [role="tree"]') !== null) {
           return;
@@ -734,7 +799,21 @@ function LogsView(): JSX.Element {
     return () => {
       window.removeEventListener('keydown', onKey);
     };
-  }, [undo, redo, mayAlert, q, onCreateAlert]);
+  }, [undo, redo, mayAlert, q, onCreateAlert, needNames]);
+
+  // Who goes to the box or to the text will write names of labels in it.
+  useEffect(() => {
+    const onFocus = (e: FocusEvent): void => {
+      const at = e.composedPath()[0];
+      if (isByPage() || !(at instanceof Element)) return;
+      if (at.matches('input[data-log-box], [role="textbox"][aria-multiline], textarea'))
+        needNames();
+    };
+    window.addEventListener('focusin', onFocus);
+    return () => {
+      window.removeEventListener('focusin', onFocus);
+    };
+  }, [needNames]);
 
   // --- what shows ---
 
@@ -887,10 +966,11 @@ function LogsView(): JSX.Element {
               <LogText
                 id={statusId}
                 notices={
-                  waits?.for === 'fields' &&
+                  waits !== null &&
+                  waits.for !== 'place' &&
                   waits.visit === visit() &&
                   known === null &&
-                  notices.length === 0
+                  saidNow.length === 0
                     ? said(tl('box.waiting'))
                     : saidNow
                 }
@@ -966,6 +1046,7 @@ function LogsView(): JSX.Element {
               <Places
                 ask={ask}
                 labels={labels}
+                onNames={onNames}
                 q={q.trim()}
                 onAll={isStart ? onAll : null}
                 why={why}

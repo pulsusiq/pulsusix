@@ -185,12 +185,14 @@ export const logPageMessages = {
   // States.
   'start.title': 'Choose where to look',
   'start.detail':
-    'Choose from the list, or write above what to look for. Nothing is searched until then.',
+    'Choose a label, or write above what to look for. Nothing is searched until then.',
   'start.all': 'All logs',
   'place.label': 'Label',
+  'place.label.choose': 'Choose a label',
+  'place.label.reading': 'Reading the labels…',
   'place.refused': 'That is too much to read at once',
   'place.refused.detail':
-    'The query covers more than 100,000 log streams, the most that is read at once. A shorter time doesn’t help; a {label} does:',
+    'The query covers more than 100,000 log streams, the most that is read at once. A shorter time doesn’t help. Choose a label and a value of it:',
   'place.refused.text':
     'The query covers more than 100,000 log streams, the most that is read at once. A shorter time doesn’t help. Change the part in braces in its text, so that it names a service or another label, such as {example}.',
   'place.refused.edit': 'Go to the text',

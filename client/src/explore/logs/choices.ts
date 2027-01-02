@@ -6,7 +6,8 @@ import { isApiError } from '../../api/types';
 import type { LogFieldsResult, LogSample } from '../../api/logFields';
 import type { KnownFields } from '../../editor/lang/logql/box';
 import { chipsOf, type Chip } from '../../editor/lang/logql/chips';
-import { editQuery, type FieldRef } from '../../editor/lang/logql/edit';
+import { editQuery, type Edit, type FieldRef, type Refusal } from '../../editor/lang/logql/edit';
+import { inEverything, lacksPlace } from '../../editor/lang/logql/everything';
 import { readQuery } from '../../editor/lang/logql/read';
 
 /** Labels to choose a place by, the best first. */
@@ -45,6 +46,24 @@ export const takesPlace = (text: string, label: string): boolean =>
     field: { name: label, source: 'label', parsers: [] },
     values: ['x'],
   }).ok;
+
+/**
+ * In which lines the words are looked up that may be fields: those of `text` with the other edits. Without a place to look in
+ * these are the lines of everything; `needs-label` while there is no query for them.
+ */
+export function probeOf(
+  text: string,
+  edits: readonly Edit[],
+  labels: readonly string[] | undefined,
+  everything: string | null,
+): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: Refusal } {
+  const r = editQuery(text, edits, { labels, everything: everything ?? undefined });
+  if (!r.ok) return r;
+  if (!lacksPlace(readQuery(r.text))) return { ok: true, text: r.text };
+  if (everything === null) return { ok: false, reason: 'needs-label' };
+  const all = inEverything(r.text, everything);
+  return all === null ? { ok: false, reason: 'unfinished' } : { ok: true, text: all };
+}
 
 /** What was too much: the streams, of any time range, or something that a shorter time helps with. */
 export function refusedFor(e: unknown): 'streams' | 'size' | null {
@@ -153,4 +172,13 @@ export const knownLabels = (labels: readonly string[]): KnownFields => ({
     .filter((name) => !LEVEL.test(name))
     .map((name) => ({ name, source: 'label', parsers: [], type: 'string', lines: 0, values: [] })),
   complete: false,
+});
+
+/** With the labels that the lines looked at don't tell of. */
+export const withLabels = (known: KnownFields, labels: readonly string[]): KnownFields => ({
+  ...known,
+  fields: [
+    ...known.fields,
+    ...knownLabels(labels).fields.filter((l) => !known.fields.some((f) => f.name === l.name)),
+  ],
 });

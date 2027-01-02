@@ -15,7 +15,7 @@ import type { PressEvent } from 'react-aria-components';
 import { useQuery } from '@tanstack/react-query';
 import type { LogPlace } from '../../../api/logFields';
 import { useApi } from '../../../app/providers';
-import { filtersOf, inTheWay, placeLabel, type Filter } from '../../../explore/logs/choices';
+import { filtersOf, inTheWay, type Filter } from '../../../explore/logs/choices';
 import type { Begin } from '../../../explore/logs/useBegin';
 import { usePlaceCounts } from '../../../explore/logs/placeCounts';
 import { cssVar } from '../../../explore/query/cssVar';
@@ -49,6 +49,8 @@ const inWords = (label: string) => label.replace(/_name$/, '').replaceAll('_', '
 export interface PlacesProps {
   readonly ask: LogFieldsAsk;
   readonly labels: Names;
+  /** The names of the labels are needed now. */
+  readonly onNames: () => void;
   /** Reads all logs, where nothing has been asked yet; null where that has been tried. */
   readonly onAll: ((e: PressEvent) => void) | null;
   /** The query that reads too much; empty while there is none. */
@@ -69,13 +71,13 @@ export function Places(p: PlacesProps): JSX.Element {
   const [find, setFind] = useState('');
   const findId = useId();
   const [chosen, setChosen] = useState<string | null>(null);
-  const names = labels.values ?? [];
-  const best = useMemo(() => placeLabel(labels.values ?? [], q), [labels.values, q]);
-  const label = chosen !== null && names.includes(chosen) ? chosen : best;
+  const names = labels.values ?? (chosen === null ? [] : [chosen]);
+  // Nothing is read of a label that nobody chose.
+  const label = chosen;
   const values = useLogLabels(ask, label, '', label !== null);
   const typed = find.trim().toLowerCase();
   const found = (values.values ?? []).filter((v) => v !== '' && v.toLowerCase().includes(typed));
-  const word = inWords(label ?? 'service');
+  const word = inWords(label ?? '');
   // Nothing is counted before something is asked for, and those of the query that was refused would be other numbers.
   const counts = usePlaceCounts(
     ask,
@@ -85,12 +87,9 @@ export function Places(p: PlacesProps): JSX.Element {
   const timeZone = useTimeZone();
   const hint = useHint();
   const failed = labels.failed || values.failed;
-  const loading = !failed && (labels.values === null || (label !== null && values.values === null));
+  const loading = !failed && label !== null && values.values === null;
   const refused = q !== '';
-  const none =
-    !failed &&
-    !loading &&
-    (isStart ? names.length === 0 : label === null || (!refused && p.why === 'no_labels'));
+  const none = labels.values?.length === 0 || (!isStart && !refused && p.why === 'no_labels');
   const why = p.why === 'refused' || p.why === 'slow' ? p.why : 'failed';
   const title = refused ? 'place.refused' : isStart ? 'start.title' : (`every.${why}` as const);
   return (
@@ -120,7 +119,7 @@ export function Places(p: PlacesProps): JSX.Element {
             {none
               ? tl('place.empty.detail')
               : refused
-                ? tl('place.refused.detail', { label: word })
+                ? tl('place.refused.detail')
                 : isStart
                   ? tl('start.detail')
                   : tl(why === 'refused' ? 'every.refused.detail' : 'every.failed.detail')}
@@ -131,6 +130,60 @@ export function Places(p: PlacesProps): JSX.Element {
             <Button variant="primary" onPress={p.leaveOut.onPress}>
               {tl('every.leaveOut', { values: p.leaveOut.values })}
             </Button>
+          </div>
+        )}
+        {!none && (
+          <div className={cx(styles['over'])}>
+            <Select
+              label={tl('place.label')}
+              hideLabel
+              value={label}
+              placeholder={tl('place.label.choose')}
+              options={names.map((id) => ({ id, label: id }))}
+              onOpen={p.onNames}
+              reading={labels.loading ? tl('place.label.reading') : null}
+              onChange={(id) => {
+                setChosen(id);
+                setFind('');
+              }}
+            />
+            {label !== null && (values.values?.length ?? 0) > 12 && (
+              <label htmlFor={findId} className={cx(styles['find'])}>
+                <Icon name="filter" />
+                <span className={cx(styles['srOnly'])}>{tl('place.find', { label: word })}</span>
+                <input
+                  id={findId}
+                  type="search"
+                  value={find}
+                  placeholder={tl('place.find', { label: word })}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(e) => {
+                    setFind(e.target.value);
+                  }}
+                  onKeyDown={(e) => {
+                    const [first] = found;
+                    if (e.key === 'Enter' && typed !== '' && first !== undefined)
+                      p.onChoose(label, first);
+                  }}
+                />
+              </label>
+            )}
+            {label !== null && (counts.places !== null || counts.failed || counts.tooLong) && (
+              <p className={cx(styles['quiet'], styles['key'])}>
+                {counts.oldAsOf !== null
+                  ? tl('place.counts.old', {
+                      time: formatMoment(counts.oldAsOf, ask.window.toMs, timeZone),
+                    })
+                  : tl(
+                      counts.tooLong
+                        ? 'place.counts.tooLong'
+                        : counts.failed
+                          ? 'place.counts.failed'
+                          : 'place.counts',
+                    )}
+              </p>
+            )}
           </div>
         )}
         {failed && (
@@ -165,57 +218,6 @@ export function Places(p: PlacesProps): JSX.Element {
         )}
         {!failed && !loading && !none && label !== null && (
           <>
-            <div className={cx(styles['over'])}>
-              {names.length > 1 && (
-                <Select
-                  label={tl('place.label')}
-                  hideLabel
-                  value={label}
-                  options={names.map((id) => ({ id, label: id }))}
-                  onChange={(id) => {
-                    setChosen(id);
-                    setFind('');
-                  }}
-                />
-              )}
-              {(values.values?.length ?? 0) > 12 && (
-                <label htmlFor={findId} className={cx(styles['find'])}>
-                  <Icon name="filter" />
-                  <span className={cx(styles['srOnly'])}>{tl('place.find', { label: word })}</span>
-                  <input
-                    id={findId}
-                    type="search"
-                    value={find}
-                    placeholder={tl('place.find', { label: word })}
-                    autoComplete="off"
-                    spellCheck={false}
-                    onChange={(e) => {
-                      setFind(e.target.value);
-                    }}
-                    onKeyDown={(e) => {
-                      const [first] = found;
-                      if (e.key === 'Enter' && typed !== '' && first !== undefined)
-                        p.onChoose(label, first);
-                    }}
-                  />
-                </label>
-              )}
-              {(counts.places !== null || counts.failed || counts.tooLong) && (
-                <p className={cx(styles['quiet'], styles['key'])}>
-                  {counts.oldAsOf !== null
-                    ? tl('place.counts.old', {
-                        time: formatMoment(counts.oldAsOf, ask.window.toMs, timeZone),
-                      })
-                    : tl(
-                        counts.tooLong
-                          ? 'place.counts.tooLong'
-                          : counts.failed
-                            ? 'place.counts.failed'
-                            : 'place.counts',
-                      )}
-                </p>
-              )}
-            </div>
             {found.length === 0 ? (
               <p className={cx(styles['quiet'])}>{tl('place.none', { label: word, q: find })}</p>
             ) : (

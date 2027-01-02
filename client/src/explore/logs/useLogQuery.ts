@@ -14,15 +14,15 @@ import { useTextQuery, type TextQuery } from '../query/useTextQuery';
 
 export interface LogQueryControl extends Omit<
   TextQuery,
-  'change' | 'now' | 'act' | 'turn' | 'amend'
+  'change' | 'act' | 'turn' | 'amend' | 'fillStep'
 > {
   /**
    * Makes the edits in the text as it stands, typed or run, and runs it. Null when that is done; `same` when the query says so
-   * already; else why not, and nothing has changed.
+   * already; else why not, and nothing has changed. Without its last filter there is no query.
    */
   readonly apply: (edits: Edit | readonly Edit[]) => Refusal | 'same' | null;
-  /** The query for everything takes the place of `from`, without a step. What is typed and not run stays. */
-  readonly fill: (from: string, everything: string) => void;
+  /** The query for everything takes the place of `from`, as a step if `isStep`. What is typed and not run stays. */
+  readonly fill: (from: string, everything: string, isStep?: boolean) => void;
 }
 
 export function useLogQuery(
@@ -38,7 +38,7 @@ export function useLogQuery(
   everything: string | null,
 ): LogQueryControl {
   const text = useTextQuery(q, saved, set, editor, tenant);
-  const { draft, now, change, settle, amend, turnAway } = text;
+  const { draft, now, change, settle, amend, fillStep, turnAway } = text;
   // The parsers that clicks added to a text in this visit.
   const [parsers] = useState(() => new Map<string, readonly FieldParser[]>());
   const apply = useCallback(
@@ -49,24 +49,28 @@ export function useLogQuery(
       const r = editQuery({ text: before, added: parsers.get(before) ?? [] }, edits, {
         labels,
         everything: everything ?? undefined,
+        mayBeEmpty: true,
       });
       if (!r.ok) return r.reason;
       if (r.splices.length === 0 && before === now()) return 'same';
       if (isKept) settle();
       remember(parsers, r.text, r.added);
       change(r.text, { before, splices: r.splices, stretches: r.stretches });
+      // What waited was about the query that is gone.
+      if (r.text === '') turnAway();
       return null;
     },
-    [draft, now, change, settle, parsers, labels, everything],
+    [draft, now, change, settle, turnAway, parsers, labels, everything],
   );
   const [held, setHeld] = useState<{ readonly of: string; readonly value: string } | null>(null);
   if (held !== null && q !== held.of && q !== held.value) setHeld(null);
   const fill = useCallback(
-    (from: string, to: string) => {
+    (from: string, to: string, isStep = false) => {
       // Another query is on its way.
       if (now() !== from) return;
       const typed = draft.get() !== from;
-      amend(() => to, true);
+      if (isStep) fillStep(to);
+      else amend(() => to, true);
       if (typed) {
         setHeld({ of: to, value: from });
         return;
@@ -74,7 +78,7 @@ export function useLogQuery(
       editor.current?.reset(to);
       draft.set(to);
     },
-    [draft, now, amend, editor],
+    [draft, now, amend, fillStep, editor],
   );
   const value = held?.of === q ? held.value : q;
   return useMemo(
@@ -84,9 +88,13 @@ export function useLogQuery(
       fill,
       value,
       run: (to) => {
-        // Nothing asks for everything: what waits is for that.
-        if (to.trim() !== '') turnAway();
+        // What waits goes on where there was no query and is none.
+        if (to.trim() !== '' || now() !== '') turnAway();
         text.run(to);
+      },
+      clear: (to) => {
+        turnAway();
+        text.clear(to);
       },
       undo: (by) => {
         const isDone = text.undo(by);
@@ -99,6 +107,6 @@ export function useLogQuery(
         return isDone;
       },
     }),
-    [text, apply, fill, value, turnAway],
+    [text, apply, fill, value, now, turnAway],
   );
 }

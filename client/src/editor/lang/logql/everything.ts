@@ -8,6 +8,8 @@ import { readQuery, selects, type Condition, type LogQuery } from './read';
 const STAGE = /^(?:\||![=~])/;
 
 const isAny = (c: Condition) => c.op === '=~' && c.value.text === '.+';
+const isSame = (a: Condition, b: Condition) =>
+  a.name === b.name && a.op === b.op && a.value.text === b.value.text;
 const matchers = (q: LogQuery): readonly Condition[] =>
   (q.selector?.items ?? []).filter((m) => m.kind === 'condition');
 
@@ -25,10 +27,19 @@ export const mayBeEverything = (q: LogQuery): boolean => matchers(q).some(isAny)
 /** The matchers of a query that are those of `everything`; none when it isn't about everything. */
 export function setIn(q: LogQuery, everything: string): readonly Condition[] {
   const all = matchers(readQuery(everything));
-  const is = (a: Condition, b: Condition) =>
-    a.name === b.name && a.op === b.op && a.value.text === b.value.text;
-  const own = matchers(q).filter((m) => all.some((a) => is(a, m)));
+  const own = matchers(q).filter((m) => all.some((a) => isSame(a, m)));
   return own.some(isAny) ? own : [];
+}
+
+/** Whether it is a query for lines that filters none: only what is set for the person, or some label with any value, stands in it. */
+export function asksNothing(q: LogQuery, everything: string | undefined): boolean {
+  if (q.stages.length > 0 || q.kind === 'metric' || q.selector?.closed === false) return false;
+  const items = q.selector?.items ?? [];
+  const set = everything === undefined ? [] : matchers(readQuery(everything));
+  return items.every(
+    (m) =>
+      m.kind === 'condition' && ((items.length === 1 && isAny(m)) || set.some((a) => isSame(a, m))),
+  );
 }
 
 /** What puts `everything` into a query without a place; null where there is none to put it in. */

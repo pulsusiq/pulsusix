@@ -6,6 +6,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import type { PressEvent } from 'react-aria-components';
 import { useNavigate } from 'react-router';
 import { useSessionTenant } from '../../alerts/boardAlerts';
 import { useExploreAlerts } from '../../alerts/exploreAlerts';
@@ -117,6 +118,13 @@ function focusLines(): void {
   list?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 }
 
+/** The box gets the focus of the keyboard from what is beside or under the query, which is about to go. */
+function keepFocus(): void {
+  const at = document.activeElement;
+  if (at?.matches(':focus-visible') !== true || at.closest('[data-query]') !== null) return;
+  document.querySelector<HTMLElement>('[data-query] input[data-log-box]')?.focus();
+}
+
 export function LogsPage(): JSX.Element {
   const api = useApi();
   const gated = useMemo(() => gatedApi(api, new ReadGate(PAGE_READS)), [api]);
@@ -169,17 +177,21 @@ function LogsView(): JSX.Element {
   const read = useMemo(() => readQuery(q), [q]);
   const counts = read.kind === 'metric';
   const empty = q.trim() === '';
-  // The query for everything (T09-030): where one has no place to look in, and for what the page says of one about everything.
-  const [needsBegin, setNeedsBegin] = useState(false);
-  const begin = useBegin(ask, needsBegin || lacksPlace(read) || mayBeEverything(read));
+  /** Somebody asked for everything in this visit: all logs, or something that has no place to look in. */
+  const [wanted, setWanted] = useState<{ readonly visit: string; readonly all: boolean } | null>(
+    null,
+  );
+  // The query for everything (T09-030), and what the page says of one about everything.
+  const begin = useBegin(
+    ask,
+    wanted !== null || (!empty && lacksPlace(read)) || mayBeEverything(read),
+  );
   const everything = begin.text;
   const query = useLogQuery(q, saved, set, editorRef, labelNames, tenant, everything);
-  const { draft, apply, fill, run, undo, redo } = query;
-  const draftLacks = useDraft(draft, (d) => lacksPlace(readQuery(d)));
-  if (draftLacks && !needsBegin) setNeedsBegin(true);
+  const { draft, now, apply, fill, run, undo, redo, visit, turnAway } = query;
+  if (wanted !== null && wanted.visit !== visit()) setWanted(null);
   // What the page filled in by itself is the one of the range that is chosen, until somebody touches it.
   const isFilled = query.isFilled();
-  const isJustEverything = empty || isFilled;
   // Those of other times, which a query may still come from.
   const [given, setGiven] = useState<{ readonly of: string; readonly all: readonly LogBegin[] }>({
     of: tenant,
@@ -191,10 +203,12 @@ function LogsView(): JSX.Element {
     setGiven({ of: tenant, all: [...given.all, answer] });
   }
   useEffect(() => {
-    if (everything !== null && isJustEverything && q !== everything) fill(q, everything);
-  }, [everything, isJustEverything, q, fill]);
-  /** There is no query to show lines of. */
-  const isStuck = empty && begin.why !== null;
+    if (everything !== null && isFilled && q !== everything) fill(q, everything);
+  }, [everything, isFilled, q, fill]);
+  /** Nothing is searched until somebody asks. */
+  const isStart = empty && wanted === null;
+  /** What was asked for has no query to show lines of. */
+  const isStuck = empty && !isStart && begin.why !== null;
 
   // --- the run ---
 
@@ -308,11 +322,13 @@ function LogsView(): JSX.Element {
   const nFields = useOfAll({
     of: `${scope}|${range}`,
     keys: fieldKeys,
-    isAll: !empty && isJustEverything && !fields.waiting,
+    isAll: !empty && isFilled && !fields.waiting,
   });
 
   // --- the box, the chips and the clicks ---
 
+  /** The fields are open as a sheet. */
+  const [sheet, setSheet] = useState(false);
   // Outside the state of the page: a key re-renders the box, not the lines.
   const [box] = useState(() => new Draft(''));
   const [notices, setNotices] = useState<readonly Notice[]>(NO_NOTICES);
@@ -337,25 +353,31 @@ function LogsView(): JSX.Element {
     },
     [box],
   );
-  const { isOpen } = begin;
-  const { visit, turnAway } = query;
-  /** In which query `LOOKING` was said. */
-  const [lookedAt, setLookedAt] = useState('');
+  const want = useCallback(
+    (all: boolean) => {
+      setWanted((w) => ({ visit: visit(), all: all || w?.all === true }));
+    },
+    [visit],
+  );
   /** What is said of an edit that couldn't be made. */
   const refusal = useCallback(
     (no: Refusal | 'same') => {
       if (no !== 'needs-label' || everything !== null) return whyNot(no);
-      setNeedsBegin(true);
-      setLookedAt(visit());
-      return isOpen ? LOOKING : NO_EVERYTHING;
+      want(false);
+      return LOOKING;
     },
-    [everything, isOpen, visit],
+    [everything, want],
   );
   const edit = useCallback(
     (edits: Edit | readonly Edit[]): boolean => {
       const text = draft.get();
       const no = apply(edits);
       setNotices(no === null ? NO_NOTICES : refusal(no));
+      if (no === null && text.trim() !== '' && draft.get() === '') {
+        // The lists and the lines go, and with them what was pressed there.
+        setSheet(false);
+        keepFocus();
+      }
       // A row of a text waits by itself, as it can still be changed.
       const isRow = 'do' in edits && edits.do === 'line';
       setLater(
@@ -391,8 +413,13 @@ function LogsView(): JSX.Element {
       box.set(plan.rest);
       setWaits(plan.waits ? { for: 'fields', visit: visit() } : null);
       setNotices(plan.notices);
+      // Which words are fields only the lines can tell.
+      if (plan.waits && now().trim() === '') {
+        want(false);
+        if (plan.notices.length === 0) setNotices(LOOKING);
+      }
     },
-    [known, q, run, apply, box, everything, refusal, visit],
+    [known, q, now, run, apply, box, everything, refusal, visit, want],
   );
   // What waited goes on when there is a query to look in, or the fields are known.
   const latest = useRef({ submit, edit, waits });
@@ -413,6 +440,24 @@ function LogsView(): JSX.Element {
       (l.waits.for === 'place' ? everything !== null || !empty : known !== null && !empty);
     if (goesOn) l.submit(box.get());
   }, [known, empty, everything, box, visit]);
+  // Behind those that wait: what came of them has everything in it already.
+  useEffect(() => {
+    if (everything === null || wanted === null || now() !== '') return;
+    const { waits: w } = latest.current;
+    if (wanted.all || (w?.for === 'fields' && w.visit === visit())) fill('', everything, true);
+    // What it was for has been withdrawn.
+    else setWanted(null);
+  }, [everything, wanted, now, fill, visit]);
+  const { why, retry } = begin;
+  const onAll = useCallback(
+    (e: PressEvent) => {
+      if (why !== null && why !== 'refused') retry();
+      want(true);
+      // The button goes. A finger would get the keys of the screen over the lines.
+      if (e.pointerType !== 'touch') boxRef.current?.focus();
+    },
+    [why, retry, want],
+  );
 
   const choosePlace = useCallback(
     (label: string, value: string) => {
@@ -466,7 +511,6 @@ function LogsView(): JSX.Element {
       edit({ do: 'only', field, values: levelValues(level), anyCase: true });
     };
   }, [known, edit]);
-  const [sheet, setSheet] = useState(false);
   const onType = useCallback((field: string) => {
     setSheet(false);
     boxRef.current?.focus(`${field}:`);
@@ -519,8 +563,7 @@ function LogsView(): JSX.Element {
     setNotices(NO_NOTICES);
     if (d.trim() === '') {
       setRunRefusal(null);
-      // As it is already: what was typed goes.
-      run(isFilled ? q : '');
+      run('');
       return;
     }
     if (overQueryLimit(d)) {
@@ -536,7 +579,7 @@ function LogsView(): JSX.Element {
     }
     setRunSeq((n) => n + 1);
     volume.rerun();
-  }, [draft, run, runReady, q, volume, isFilled]);
+  }, [draft, run, runReady, q, volume]);
   const runText = (d: string) => {
     setNotices(NO_NOTICES);
     run(d);
@@ -626,7 +669,7 @@ function LogsView(): JSX.Element {
   const isBoxed = useDraft(box, (d) => d !== '');
 
   const mayAlert = useCan('alert.rule.write');
-  const isLooking = everything === null && lookedAt === visit();
+  const isLooking = everything === null && wanted !== null;
   const saidNow =
     notices !== LOOKING
       ? notices
@@ -698,7 +741,7 @@ function LogsView(): JSX.Element {
   // Places are offered where choosing one can be written into the query.
   const place = useMemo(() => placeLabel(labels.values ?? [], q), [labels.values, q]);
   const byText = refused === 'streams' && !empty && !takesPlace(q, place ?? 'app');
-  const places = isStuck || (refused === 'streams' && !byText);
+  const places = isStart || isStuck || (refused === 'streams' && !byText);
   // Nothing is read any more, and nothing came of it.
   const idle = stopped || state?.phase === 'failed';
   // The text has an error, said under it, and there is nothing from before to show.
@@ -730,7 +773,7 @@ function LogsView(): JSX.Element {
         volume.stop();
       }}
     />
-  ) : empty && !isStuck ? (
+  ) : empty && !places ? (
     <SlowRead onStop={null} />
   ) : null;
   // Values that are too much together with the others, unless the query leaves them out or names its own.
@@ -795,13 +838,15 @@ function LogsView(): JSX.Element {
                   }
                 : null,
             onClear:
-              isBoxed || dirty || (!empty && !isJustEverything)
+              isBoxed || dirty || !empty || wanted !== null
                 ? () => {
                     setNotices(NO_NOTICES);
                     setWaits(null);
                     setLater(null);
+                    setWanted(null);
                     box.set('');
-                    if (!isFilled || dirty) query.clear('');
+                    if (!empty || dirty) query.clear('');
+                    else turnAway();
                   }
                 : null,
             saved: (
@@ -922,7 +967,9 @@ function LogsView(): JSX.Element {
                 ask={ask}
                 labels={labels}
                 q={q.trim()}
-                begin={begin}
+                onAll={isStart ? onAll : null}
+                why={why}
+                onAgain={onAll}
                 leaveOut={leaveOut}
                 onChoose={choosePlace}
                 longer={longer}

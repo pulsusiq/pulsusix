@@ -5,7 +5,7 @@
  * field in the text of the line after its parser; and always before a stage that takes the field away.
  */
 import { Changes, type Splice } from '../change';
-import { lacksPlace, placeIn, setIn } from './everything';
+import { asksNothing, lacksPlace, placeIn, setIn } from './everything';
 import { slotOf, writeLine, type LineAsk } from './lineTexts';
 import { ANY_CASE, listPattern, numberKind, numberText, quote } from './literals';
 import {
@@ -892,6 +892,9 @@ export function editQuery(
   let q = readQuery(text);
   const selected = selects(q.selector);
   const { everything } = options;
+  // The label that is set for the person is no filter of theirs; but to take away what it leaves out asks for more.
+  const mayEmpty = options.mayBeEmpty === true && q.kind !== 'empty' && !list.some(asksMore);
+  const wasNothing = asksNothing(q, everything);
   const wasEverything = everything !== undefined && setIn(q, everything).length > 0;
   const apply = (splices: readonly Splice[]) => {
     changes.apply(splices);
@@ -914,7 +917,10 @@ export function editQuery(
       added = plan.added;
       apply(plan.splices);
     }
-    if (!selects(q.selector) && (selected || list.some(asksMore))) putPlace();
+    if (mayEmpty && asksNothing(q, everything) && !(wasNothing && selects(q.selector))) {
+      apply([{ from: 0, to: q.text.length, insert: '' }]);
+      added = [];
+    } else if (!selects(q.selector) && (selected || list.some(asksMore))) putPlace();
     if (everything !== undefined && list.some(isPlace)) {
       const own = setIn(q, everything);
       const items = q.selector?.items.filter((m) => !own.some((o) => o === m)) ?? [];

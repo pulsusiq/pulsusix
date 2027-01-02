@@ -11,6 +11,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
+import type { PressEvent } from 'react-aria-components';
 import { useQuery } from '@tanstack/react-query';
 import type { LogPlace } from '../../../api/logFields';
 import { useApi } from '../../../app/providers';
@@ -46,19 +47,23 @@ const inWords = (label: string) => label.replace(/_name$/, '').replaceAll('_', '
 export interface PlacesProps {
   readonly ask: LogFieldsAsk;
   readonly labels: Names;
+  /** Reads all logs, where nothing has been asked yet; null where that has been tried. */
+  readonly onAll: ((e: PressEvent) => void) | null;
   /** The query that reads too much; empty while there is none. */
   readonly q: string;
-  /** The query for everything, or why there is none. */
-  readonly begin: Begin;
+  /** Why there is no query for everything. */
+  readonly why: Begin['why'];
+  readonly onAgain: (e: PressEvent) => void;
   /** Takes these values of a label out of the query, which are too much together with the others; null: none are known. */
   readonly leaveOut: { readonly values: string; readonly onPress: () => void } | null;
   readonly onChoose: (label: string, value: string) => void;
   readonly longer: Longer | null;
 }
 
-/** Values of a label to look in: when there is no query for everything, and when a query covers too many streams, whatever the time. */
+/** Values of a label to look in: at the start, when there is no query for everything, and when a query covers too many streams, whatever the time. */
 export function Places(p: PlacesProps): JSX.Element {
-  const { ask, labels, q, begin } = p;
+  const { ask, labels, q, onAll } = p;
+  const isStart = onAll !== null;
   const [find, setFind] = useState('');
   const findId = useId();
   const [chosen, setChosen] = useState<string | null>(null);
@@ -69,15 +74,23 @@ export function Places(p: PlacesProps): JSX.Element {
   const typed = find.trim().toLowerCase();
   const found = (values.values ?? []).filter((v) => v !== '' && v.toLowerCase().includes(typed));
   const word = inWords(label ?? 'service');
-  // Those of the query that was refused would be other numbers.
-  const counts = usePlaceCounts(ask, label, q === '' && (values.values ?? []).length > 0);
+  // Nothing is counted before something is asked for, and those of the query that was refused would be other numbers.
+  const counts = usePlaceCounts(
+    ask,
+    label,
+    !isStart && q === '' && (values.values ?? []).length > 0,
+  );
   const timeZone = useTimeZone();
   const hint = useHint();
   const failed = labels.failed || values.failed;
   const loading = !failed && (labels.values === null || (label !== null && values.values === null));
   const refused = q !== '';
-  const none = !failed && !loading && (label === null || (!refused && begin.why === 'no_labels'));
-  const why = begin.why === 'refused' || begin.why === 'slow' ? begin.why : 'failed';
+  const none =
+    !failed &&
+    !loading &&
+    (isStart ? names.length === 0 : label === null || (!refused && p.why === 'no_labels'));
+  const why = p.why === 'refused' || p.why === 'slow' ? p.why : 'failed';
+  const title = refused ? 'place.refused' : isStart ? 'start.title' : (`every.${why}` as const);
   return (
     <section
       className={cx(styles['places'])}
@@ -86,16 +99,25 @@ export function Places(p: PlacesProps): JSX.Element {
     >
       <header className={cx(styles['head'])}>
         {refused && <Icon name="info" className={cx(styles['warn'])} />}
-        <h2>{none ? tl('place.empty') : tl(refused ? 'place.refused' : `every.${why}`)}</h2>
+        <h2>{none ? tl('place.empty') : tl(title)}</h2>
         <p>
           {none
             ? tl('place.empty.detail')
             : refused
               ? tl('place.refused.detail', { label: word })
-              : tl(why === 'refused' ? 'every.refused.detail' : 'every.failed.detail')}
+              : isStart
+                ? tl('start.detail')
+                : tl(why === 'refused' ? 'every.refused.detail' : 'every.failed.detail')}
         </p>
       </header>
-      {(p.leaveOut !== null || (!refused && !none && why !== 'refused')) && (
+      {isStart && !none && (
+        <div className={cx(styles['row'])}>
+          <Button variant="primary" onPress={onAll}>
+            {tl('start.all')}
+          </Button>
+        </div>
+      )}
+      {(p.leaveOut !== null || (!refused && !isStart && !none && why !== 'refused')) && (
         <div className={cx(styles['row'])}>
           {p.leaveOut !== null && (
             <Button variant="primary" onPress={p.leaveOut.onPress}>
@@ -103,7 +125,7 @@ export function Places(p: PlacesProps): JSX.Element {
             </Button>
           )}
           {!refused && why !== 'refused' && (
-            <Button variant="primary" onPress={begin.retry}>
+            <Button variant="primary" onPress={p.onAgain}>
               {tl('every.again')}
             </Button>
           )}

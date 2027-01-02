@@ -1,6 +1,6 @@
 /**
- * The query for the lines of everything (T07-042, T09-030): asked for when a query lacks a place to look in or may be about
- * everything, and again every 2 s while the server still looks at what it leaves out.
+ * The query for the lines of everything (T07-042, T09-030): asked for when somebody wants all logs, or a query lacks a place
+ * to look in or may be about everything, and again every 2 s while the server still looks at what it leaves out.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef } from 'react';
@@ -34,8 +34,6 @@ export interface Begin {
   readonly answer: LogBegin | null;
   /** The query; null while there is none. */
   readonly text: string | null;
-  /** Nobody has answered yet, or hasn't been asked. */
-  readonly isOpen: boolean;
   /** Why there is none; null while there is one or may be. */
   readonly why: 'refused' | 'slow' | 'no_labels' | 'failed' | null;
   readonly retry: () => void;
@@ -95,10 +93,11 @@ export function useBegin(ask: LogFieldsAsk, enabled: boolean): Begin {
     // Once the asking has ended nothing more follows.
     const answer = data === undefined ? null : { ...data.answer, pending: isOn };
     const text = answer?.text ?? null;
+    // Nobody has answered yet, or hasn't been asked.
     const isOpen = text === null && (isFetching || isOn || (answer === null && error === null));
     const late = isApiError(error, 'timeout') ? 'slow' : 'failed';
     const why = text !== null || isOpen ? null : error !== null ? late : (answer?.reason ?? 'slow');
-    return { answer, text, isOpen, why, retry };
+    return { answer, text, why, retry };
   }, [data, error, isFetching, retry]);
 }
 

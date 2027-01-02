@@ -183,6 +183,10 @@ export const logPageMessages = {
   'volume.only': 'Only ',
 
   // States.
+  'start.title': 'Choose where to look',
+  'start.detail':
+    'Choose from the list, or write above what to look for. Nothing is searched until then.',
+  'start.all': 'All logs',
   'place.label': 'Label',
   'place.refused': 'That is too much to read at once',
   'place.refused.detail':

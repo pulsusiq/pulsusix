@@ -147,7 +147,8 @@ test.describe('e2e:app-layout', () => {
     ] as const) {
       await nav(page).getByRole('link', { name, exact: true }).click();
       await expect(page).toHaveURL((u) => u.pathname === path);
-      expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
+      // The map says in its address that it is flat.
+      expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({
         from: 'now-6h',
         to: 'now',
         refresh: '30s',

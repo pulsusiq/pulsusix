@@ -983,7 +983,9 @@ One routing frame per `ChartFrame`, bound on its first spec:
   boot settles; a frame disposed meanwhile creates nothing.
   A boot slower than `BOOT_WAIT_MS` (1 s; `BOOT_TIMEOUT_MS` covers only the worker's first status
   reply) does not keep the frame on Loading: it draws on Canvas 2D meanwhile and rebinds to the
-  engine when the boot completes. Every frame of an engine kind rebinds in the same task as the
+  engine when the boot completes. The new canvas is blank until the engine has drawn on it, on a slow device for seconds: a
+  copy of the picture of before lies over it until then (`data-still`), and the chart says that it isn't drawn
+  (the event `blank`; `data-frame-drawn`). Every frame of an engine kind rebinds in the same task as the
   boot's completion, however late it is.
 - **Why not the engine.** Each frame host (the canvas's parent, ChartFrame's host) carries
   `data-engine-reason` while its frame is not on the engine, and none once it is:

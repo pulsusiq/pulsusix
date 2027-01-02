@@ -27,8 +27,8 @@
  * truncation notice.
  *
  * Readiness (#90, ADR-0019): the caller's `pending` shows over the frame until the engine reports,
- * with `drawn`, a complete draw at the size last applied; every resize, kind change and new frame
- * resets it. A new `fill` frame is sized at once from the caller's `sizeMemo` (the host's last
+ * with `drawn`, a complete draw at the size last applied; every resize, kind change, new frame and new canvas of it
+ * (`blank`) resets it. A new `fill` frame is sized at once from the caller's `sizeMemo` (the host's last
  * non-empty size), so a re-created frame draws in its first animation frame.
  */
 import {
@@ -1056,6 +1056,8 @@ function ChartFrameBody({
   const memo = sizeMemo ?? ownSize;
   // Drawn at its current size: `pending` hides. The ref skips redundant updates (hover redraws).
   const [drawn, setDrawn] = useState(false);
+  // The picture of before lies over a canvas that isn't drawn yet: nothing has to stand in for it.
+  const [isStill, setStill] = useState(false);
   const drawnRef = useRef(false);
   const kindRef = useRef(spec.kind);
   /** The selection for a frame created later (the mount effect reads it). */
@@ -1177,6 +1179,10 @@ function ChartFrameBody({
       frame.on('wheelHint', () => {
         showWheelHint();
       }),
+      frame.on('blank', ({ still }) => {
+        setStill(still);
+        setDrawnTo(false, false);
+      }),
       frame.on('viewFixedHint', () => {
         showFixedViewHint();
       }),
@@ -1240,6 +1246,7 @@ function ChartFrameBody({
         }
         // A draw at a superseded size leaves the progress up.
         if (d.cssWidth !== size.width || d.cssHeight !== size.height) return;
+        setStill(false);
         // In the engine's frame callback: hides `pending` before this frame's paint.
         setDrawnTo(true, true);
       }),
@@ -2112,6 +2119,7 @@ function ChartFrameBody({
       {spec.kind === 'line' && fixedViewHint.hint}
       {(before === null ? pending !== undefined : before.node !== null) &&
         !drawn &&
+        !isStill &&
         !unsupported && (
           <div className={cx(styles['pending'])} data-chart-pending="">
             {before === null ? pending : before.node}

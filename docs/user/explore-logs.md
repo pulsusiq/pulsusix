@@ -5,12 +5,19 @@ to see or not, and read the query that comes of it. If you know the language, wr
 
 **Metrics | Logs | Traces** at the top, and the buttons at the right, are the same [on all query pages](query-pages.md). The tenant in the address chooses the data source. The time range, the auto-refresh interval and **Refresh now** in the header apply here as on boards.
 
-## Start: the newest lines of everything
+## Start: choose where to look
 
-The page opens with the newest lines of all logs in the time range, their volume and their fields. Nothing has to be chosen first: add a text, type into the box or click a
-field at once. What you do while the page still looks for the query waits for it, and then runs.
+The page opens without reading anything, and changing the time range or refreshing doesn't either. Begin in one of these ways:
 
-The text shows the query that runs, such as `{service=~".+"}`. The source of data needs a label for every query, so the page takes the one that most of the log data has, and
+- Press **All logs** for the newest lines of all logs in the time range, their volume and their fields.
+- **Choose a label**, such as the one for the service, and then one of its values. The first 120 are listed; the field beside it finds the others.
+- Write what to look for: a text in the row on top, words in the search box, or a query. A text needs no service; it is then looked for in all logs. For a word such as `status:500` the page first looks up whether there is such a field. If that can't be found out, nothing runs: the page says so, and **Enter** tries again.
+
+**Clear** brings you back here, and so does taking away the last filter. **Undo** and the browser's **Back** lead back from **All logs** too.
+
+## All logs
+
+What you do while the page still looks for the query waits for it, and then runs. The text shows the query that runs, such as `{service=~".+"}`. The source of data needs a label for every query, so the page takes the one that most of the log data has, and
 says so beside the lines: "Lines with service". Lines without it may exist, which the source can't always say.
 
 - **"Without edge, about 40 % of the log data: too many streams to read together."** The source refuses to read `edge` with the rest. To see its lines, ask for it: `service:edge`.
@@ -19,8 +26,8 @@ says so beside the lines: "Lines with service". Lines without it may exist, whic
 - **A query that you type without a label**, such as `|= "timeout"` or `{}`, stays as you typed it, and rows, box and fields work all the same. If you run it as it is the source refuses it, and
   **Look in everything** puts the label in.
 
-Sometimes there is no such query: the source refuses it whatever is left out, or doesn't answer in time. The page says which, offers **Try again** when that can help, and lists the values of a
-label. Choose one, or another label in the list beside them. A moment after the names come the errors (with a red mark) and the lines of each. Rest the mouse on one, or go to it with **Tab**, to
+Sometimes there is no query for all logs: the source refuses it whatever is left out, or doesn't answer in time. The page says which, offers **Try again** when that can help, and has the
+labels to choose from. Choose one, and then a value of it. A moment after the values come the errors (with a red mark) and the lines of each. Rest the mouse on one, or go to it with **Tab**, to
 read its numbers in full. Where there are none it says why:
 
 | Beside the name | It means |
@@ -78,10 +85,10 @@ Each other part of the query is a **chip** beside the box. Click a chip to turn 
 The LogQL **text** is always below. It is the same query: what you click changes the text, and that part lights up for a moment, which is a good way to learn the
 language. What you type changes the chips. A part that the page can't read is a chip "written by hand" and stays as it is.
 
-- **Undo** takes back the last change of the query, whether you clicked or typed it. So does **Ctrl+Z** (**⌘Z** on macOS) outside a text field; **Ctrl+Shift+Z** does it again. **Clear** goes back to the lines of everything.
+- **Undo** takes back the last change of the query, whether you clicked or typed it. So does **Ctrl+Z** (**⌘Z** on macOS) outside a text field; **Ctrl+Shift+Z** does it again. **Clear** goes back to the [start](#start-choose-where-to-look).
   They change the query only: the time, the order and Wrap lines stay, and you stay on the page. The browser's **Back** goes back through all of it.
 - With the box empty, **Backspace** goes to the chips. There **←** and **→** move, and **Backspace** takes one away.
-- Take the last label away and the query is of everything again. The label that the page has set stays: the database takes no query without one.
+- Take the last label away while a text or field is left, and the query is of all logs with that. The label that the page has set then stays: the database takes no query without one. Take the last filter away and you are back at the start.
 - **Share** has a link, with the time fixed if you like, so others see the same lines.
 - **Create alert** opens a new alert rule with this query. If the query lists lines, the rule counts them over 5 minutes. If they can't be counted, the page says why. What a query of everything leaves out is said there too.
 

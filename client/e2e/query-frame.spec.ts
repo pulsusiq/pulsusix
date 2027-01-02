@@ -10,6 +10,8 @@ const Q = 'sum by (route) (rate(http_requests_total{service="checkout"}[5m]))';
 const TIME = 'from=now-1h&to=now&refresh=off';
 const url = (path: string, q = '', more = '') =>
   `/t/demo/query/${path}?${TIME}${q === '' ? '' : `&q=${encodeURIComponent(q)}`}${more}`;
+/** Without a query the logs have no lists. */
+const LOGS = '{service_name="stub"}';
 const list = (page: Page, kind: string) => page.locator(`[data-tray="${kind}"]`);
 const arrow = (page: Page, kind: string) =>
   list(page, kind).locator('button[aria-expanded]').first();
@@ -98,8 +100,8 @@ test.describe('e2e:query-frame', () => {
     await expect.poll(wide).toBe(216);
     await page.reload();
     await expect.poll(wide).toBe(216);
-    for (const path of ['logql', 'traceql']) {
-      await open(page, url(path));
+    for (const at of [url('logql', LOGS), url('traceql')]) {
+      await open(page, at);
       await expect.poll(wide).toBe(216);
       await expect(whole).toHaveCount(1);
     }
@@ -147,16 +149,16 @@ test.describe('e2e:query-frame', () => {
     ).toHaveCount(0);
   });
 
-  for (const [path, name] of [
+  for (const [path, name, q] of [
     ['promql', '[data-key] [data-main] span'],
-    ['logql', '[data-field] span'],
+    ['logql', '[data-field] span', LOGS],
     ['traceql', '[data-row] > b'],
   ] as const)
     test(`${path}: a long name is whole after a press on the button for whole names`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await open(page, url(path));
+      await open(page, url(path, q));
       const lists = page
         .locator('aside')
         .filter({ has: page.getByRole('separator', { name: 'Width of the lists' }) });

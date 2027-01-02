@@ -312,6 +312,8 @@ test.describe('e2e:logs (fake)', () => {
       page.getByRole('heading', { name: 'That is too much to read at once' }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Narrow the time range' })).toHaveCount(0);
+    await page.getByRole('button', { name: /Label$/ }).click();
+    await page.getByRole('option', { name: 'app', exact: true }).click();
     await page.getByRole('button', { name: 'checkout', exact: true }).click();
     await expect.poll(() => searchOf(page)['q']).toBe('{app="checkout"}');
   });

@@ -314,7 +314,7 @@ async function shellLoops(s: Script): Promise<void> {
     ] as const) {
       await s.on(`link "${name}"`);
       await expect.poll(() => s.path()).toBe(path);
-      // The logs have a query of their own to begin with.
+      // The map says in its address that it is flat.
       expect(s.search()).toMatchObject(ctx);
       await s.ready();
     }

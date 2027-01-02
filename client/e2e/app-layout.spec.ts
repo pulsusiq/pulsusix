@@ -147,7 +147,7 @@ test.describe('e2e:app-layout', () => {
     ] as const) {
       await nav(page).getByRole('link', { name, exact: true }).click();
       await expect(page).toHaveURL((u) => u.pathname === path);
-      // The logs have a query of their own to begin with.
+      // The map says in its address that it is flat.
       expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({
         from: 'now-6h',
         to: 'now',

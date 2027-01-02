@@ -5,7 +5,7 @@
  * field in the text of the line after its parser; and always before a stage that takes the field away.
  */
 import { Changes, type Splice } from '../change';
-import { lacksPlace, placeIn, setIn } from './everything';
+import { asksNothing, lacksPlace, placeIn, setIn, type KnownBegins } from './everything';
 import { slotOf, writeLine, type LineAsk } from './lineTexts';
 import { ANY_CASE, listPattern, numberKind, numberText, quote } from './literals';
 import {
@@ -125,6 +125,8 @@ export interface EditOptions {
    * last one away; the first *is* on a label takes it out again.
    */
   readonly everything?: string | undefined;
+  /** Given, an edit that takes the last filter away leaves no query, instead of one for everything. */
+  readonly begins?: KnownBegins | undefined;
 }
 
 /** Thrown by `planEdit`. */
@@ -889,7 +891,11 @@ export function editQuery(
   let added = before;
   let q = readQuery(text);
   const selected = selects(q.selector);
-  const { everything } = options;
+  const { everything, begins } = options;
+  // The label that is set for the person is no filter of theirs; but to take away what it leaves out asks for more.
+  const mayEmpty = q.kind !== 'empty' && !list.some((e) => asksMore(e) || e.do === 'negate');
+  const isNothing = () => begins !== undefined && asksNothing(q, begins);
+  const wasNothing = isNothing();
   const wasEverything = everything !== undefined && setIn(q, everything).length > 0;
   const apply = (splices: readonly Splice[]) => {
     changes.apply(splices);
@@ -912,7 +918,10 @@ export function editQuery(
       added = plan.added;
       apply(plan.splices);
     }
-    if (!selects(q.selector) && (selected || list.some(asksMore))) putPlace();
+    if (mayEmpty && isNothing() && !(wasNothing && selects(q.selector))) {
+      apply([{ from: 0, to: q.text.length, insert: '' }]);
+      added = [];
+    } else if (!selects(q.selector) && (selected || list.some(asksMore))) putPlace();
     if (everything !== undefined && list.some(isPlace)) {
       const own = setIn(q, everything);
       const items = q.selector?.items.filter((m) => !own.some((o) => o === m)) ?? [];

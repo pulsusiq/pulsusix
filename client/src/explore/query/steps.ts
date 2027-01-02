@@ -32,6 +32,8 @@ export class Steps {
   readonly #states: States;
   readonly #listeners = new Set<() => void>();
   #turns = 0;
+  /** Steps that the page made by itself, a moment after it was asked to. */
+  #filled = 0;
 
   constructor(text: string, name: SavedParam | null = null, states = new States()) {
     this.#states = states;
@@ -64,9 +66,9 @@ export class Steps {
     return { uid: name.uid, etag: this.#states.latest(name.uid, name.etag) };
   }
 
-  /** Which of them it is at, for as long as none is new. */
+  /** Which of them it is at, for as long as none is new but one that the page has filled in. */
   get at(): number {
-    return this.#at;
+    return this.#at - this.#filled;
   }
 
   get isFilled(): boolean {
@@ -110,10 +112,11 @@ export class Steps {
     this.#states.became(uid, sent, got);
   }
 
-  /** A new query, of the saved one before unless told otherwise; false when it is the one that runs already. */
-  run(text: string, name: SavedParam | null = this.#here.name): boolean {
-    const step = { text, name };
+  /** A new query, of the saved one before unless told otherwise; `isFilled`: the page fills it in. False when it is the one that runs already. */
+  run(text: string, name: SavedParam | null = this.#here.name, isFilled = false): boolean {
+    const step = { text, name, ...(isFilled ? { isFilled } : {}) };
     if (isSame(this.#here, step)) return false;
+    if (isFilled) this.#filled++;
     this.#push(step);
     this.#send();
     return true;

@@ -55,6 +55,10 @@ export interface TextQuery {
   readonly settle: () => void;
   /** Changes it without a step; `isFilled`: the page fills it in by itself. */
   readonly amend: (change: (whole: string) => string, isFilled?: boolean) => void;
+  /** The page fills in `whole` as a step of its own. What is typed and not run stays in the field. */
+  readonly fillStep: (whole: string) => void;
+  /** The page is there, and isn't being left. */
+  readonly isHere: () => boolean;
   /** The query is as the page filled it in, and nobody has touched it since. */
   readonly isFilled: () => boolean;
   /** Another one as soon as another query comes from outside the page, or `turn` says so: what waited is not about that. */
@@ -265,13 +269,6 @@ export function useTextQuery(
     },
     [set, steps],
   );
-  const clear = useCallback(
-    (to: string) => {
-      settle();
-      send(to, draft.get(), null);
-    },
-    [draft, send, settle],
-  );
   // An answer may come when the page is gone: it must not lead back to it.
   const isShown = useRef(false);
   useLayoutEffect(() => {
@@ -280,16 +277,30 @@ export function useTextQuery(
       isShown.current = false;
     };
   }, []);
+  /** Whether the page is there, of the same tenant. Its code stays while that of the next page is on its way: it is left by then. */
+  const isHere = useCallback((): boolean => {
+    // The router may have arrived there while this page is still drawn.
+    const next = (router?.state.navigation.location ?? router?.state.location)?.pathname;
+    return (
+      isShown.current &&
+      seen.current.steps === steps &&
+      (next === undefined || next === page.current)
+    );
+  }, [steps, router]);
+  const fillStep = useCallback(
+    (to: string) => {
+      if (steps.run(to, undefined, true)) set({ q: to, saved: steps.name }, { replace: false });
+    },
+    [set, steps],
+  );
+  const clear = useCallback(
+    (to: string) => {
+      settle();
+      send(to, draft.get(), null);
+    },
+    [draft, send, settle],
+  );
   const names = useMemo<StepNames>(() => {
-    /** Whether the page is there, of the same tenant. Its code stays while that of the next page is on its way: it is left by then. */
-    const isHere = (): boolean => {
-      const next = router?.state.navigation.location?.pathname;
-      return (
-        isShown.current &&
-        seen.current.steps === steps &&
-        (next === undefined || next === page.current)
-      );
-    };
     const rewrite = (): void => {
       if (isHere()) set({ q: steps.now, saved: steps.name }, { replace: true });
     };
@@ -328,7 +339,7 @@ export function useTextQuery(
         if (steps.forget(uid)) rewrite();
       },
     };
-  }, [set, steps, own, whole, draft, send, settle, read, put, router]);
+  }, [set, steps, own, whole, draft, send, settle, read, put, isHere]);
 
   const go = useCallback(
     (was: string, to: string | null): boolean => {
@@ -389,6 +400,8 @@ export function useTextQuery(
       turn,
       settle,
       amend,
+      fillStep,
+      isHere,
       isFilled,
       visit,
       turnAway,
@@ -408,6 +421,8 @@ export function useTextQuery(
       turn,
       settle,
       amend,
+      fillStep,
+      isHere,
       isFilled,
       visit,
       turnAway,

@@ -206,6 +206,17 @@ describe('unit:query-steps the names', () => {
     expect([s.name?.etag, s.canUndo]).toEqual(['10', false]);
   });
 
+  it('one that the page fills in is a step, and the place stays the one that somebody was at', () => {
+    const s = new Steps('');
+    const { at } = s;
+    s.run('all', null, true);
+    expect([s.now, s.isFilled, s.canUndo, s.at]).toEqual(['all', true, true, at]);
+    s.undo();
+    expect([s.now, s.isFilled, s.at === at]).toEqual(['', false, false]);
+    s.redo();
+    expect([s.now, s.isFilled, s.at]).toEqual(['all', true, at]);
+  });
+
   it('without a state in the address there is none, whatever is saved', () => {
     const s = new Steps('qa', { uid: 'a', etag: null });
     s.became('a', '5', '6');

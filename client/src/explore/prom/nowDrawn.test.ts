@@ -34,6 +34,7 @@ function limits(...states: State[]) {
       state: s === 'drawn' ? 'answered' : s === 'failed' ? 'failed' : 'reading',
       shown: isShown ? shown : null,
       isOwn: s === 'drawn' || s === 'refreshed',
+      isChosen: true,
       units: isShown ? UNITS : null,
     };
   });

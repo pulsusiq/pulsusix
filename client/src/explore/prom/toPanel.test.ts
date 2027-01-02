@@ -9,7 +9,7 @@ import { panelUnits, unitDimension } from '../../vis/units';
 import type { ExploreResult, VisKind } from '../../vis/autovis';
 import type { DrawnNow, DrawnQuery } from './nowDrawn';
 import { nameOf, scalesOf } from './several';
-import { panelOf, withFilters, type PageNow } from './toPanel';
+import { panelOf, whyNoPanel, withFilters, type PageNow } from './toPanel';
 
 const F = (key: string, value: string) => ({ key, value });
 
@@ -115,6 +115,7 @@ function nowOf(s: Seen): DrawnNow {
             ? null
             : { text, planned: d.planned as never, result: d.result, durationMs: 1 },
         isOwn: d !== null,
+        isChosen: d !== null,
         units: d?.units ?? null,
         side: nth < 0 ? null : onRight[nth] === true ? 'right' : 'left',
         takesLimit: false,
@@ -276,6 +277,34 @@ describe('unit:add-to-board the panel', () => {
     });
     expect(p.vis.shown).toBe(want);
     expect(p.query?.text).toBe('topk(99, x)');
+  });
+
+  it('leaves the text as it is for all of many', () => {
+    for (const partial of [false, true]) {
+      const p = made('x', { shown: 'all', drawn: drawn({ top: { ...TOP('mean', partial), k: 500 } }) });
+      expect(p.query).toEqual({ lang: 'promql', text: 'x' });
+      expect(p.vis.shown).toBeUndefined();
+    }
+  });
+
+  it('writes a top into the text where the panel would choose by something else', () => {
+    const cut = { ...TOP('max'), k: 20 };
+    const p = made('x', { rank: 'max', shown: 'top20', drawn: drawn({ top: cut }) });
+    expect(p.query).toEqual({ lang: 'promql', text: 'topk(20, x)', rankBy: 'max' });
+    expect(p.vis.shown).toBeUndefined();
+    // A range is of all of them, whatever they are ranked by.
+    expect(made('x', { rank: 'max', shown: 'range', drawn: drawn({ top: cut }) }).vis.shown).toBe(
+      'range',
+    );
+    // Bars show the latest value, and both choose by it.
+    const bars = { vis: 'barchart' as const, top: { ...TOP('last'), k: 50 } };
+    expect(made('x', { vis: 'barchart', rank: 'max', drawn: drawn(bars) }).vis.shown).toBe('top50');
+  });
+
+  it('there is none of an answer to another choice whose own failed', () => {
+    const now = nowOf(seen('x', { shown: 'range', drawn: drawn({ top: TOP('mean') }) }));
+    const old = { ...now, queries: now.queries.map((q) => ({ ...q, isChosen: false })) };
+    expect(whyNoPanel(old)?.why).toBe('failed');
   });
 
   it.each<[string, Unit, boolean, 'line' | 'heatmap']>([

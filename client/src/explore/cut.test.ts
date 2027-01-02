@@ -7,7 +7,16 @@ import type { RankStat } from '../data/decode';
 import type { SeriesFrame } from '../data/frames';
 import { plannedAs } from '../test/exploreTestKit';
 import { EMPTY_COMPLETENESS } from '../test/histogramFixtures';
-import { cutHeld, manyInError, manyOf, restApart, withOther } from './cut';
+import {
+  cutHeld,
+  holds,
+  manyInError,
+  manyOf,
+  restApart,
+  withOther,
+  withRoom,
+  type Cut,
+} from './cut';
 import { statOf } from '../vis/highest';
 import type { RunOutcome } from './useExploreRun';
 
@@ -159,6 +168,70 @@ describe('unit:cut', () => {
       top: { k: 2, by: 'mean', series: 9, partial: true, rest: 'range' },
     } as const;
     expect(manyOf(partial, null)).toEqual({ series: 9 });
+  });
+
+  // What an answer holds: the choices that it can show without another read.
+  const of = (o: RunOutcome, c: Partial<Cut>, readFor?: Partial<Cut>): boolean =>
+    holds(readFor === undefined ? o : { ...o, readFor: by(readFor) }, by(c));
+  const cutTo = (o: RunOutcome, top: Partial<NonNullable<RunOutcome['planned']['top']>>) => ({
+    ...o,
+    planned: {
+      ...o.planned,
+      top: { k: 3, by: 'mean', series: 9, partial: false, ...top } as const,
+    },
+  });
+
+  it('a whole answer holds every choice; of a top of its own only what needs no cut', () => {
+    const w = answer('w', five);
+    for (const c of [{}, { most: 1, by: 'max' as const }, { range: true }, { most: null }])
+      expect(of(w, c)).toBe(true);
+    const own = answer('topk(5, w)', five);
+    expect(of(own, { most: 5 })).toBe(true);
+    expect(of(own, { range: true })).toBe(true);
+    expect(of(own, { most: 2 })).toBe(false);
+    // Unless that is what the server gave for it.
+    expect(of(own, { most: 2 }, { most: 2 })).toBe(true);
+    // Another statistic has other lines.
+    expect(of(own, { most: 5, rank: 'max' }, { most: 5, rank: 'mean' })).toBe(false);
+  });
+
+  it('a cut one holds fewer of the same highest, and what it was read for', () => {
+    const cut = cutTo(answer('w', five.slice(0, 3)), {});
+    expect(of(cut, { most: 3 })).toBe(true);
+    expect(of(cut, { most: 2 })).toBe(true);
+    expect(of(cut, { most: 4 })).toBe(false);
+    expect(of(cut, { most: 2, by: 'max' })).toBe(false);
+    expect(of(cut, { range: true })).toBe(false);
+    expect(of(cut, { most: null })).toBe(false);
+    const each = cutTo(answer('w', five), { partial: true });
+    expect(of(each, { most: 2 }, { most: 3 })).toBe(false);
+    expect(of(each, { most: 3 }, { most: 3 })).toBe(true);
+    expect(shown(cutHeld({ ...each, readFor: by({ most: 3 }) }, by({ most: 3 })))).toHaveLength(5);
+    const range = cutTo(answer('w', five.slice(0, 3)), { rest: 'range' });
+    expect(of(range, { range: true, by: 'max' })).toBe(true);
+    expect(of(range, {})).toBe(false);
+  });
+
+  it('some buckets of a histogram are no picture of it', () => {
+    const some = cutTo(answer('x_bucket', five.slice(0, 3), true), {});
+    expect(of(some, { buckets: true })).toBe(false);
+    expect(of(some, {})).toBe(true);
+    expect(of(cutTo(answer('w', five.slice(0, 3)), {}), { buckets: true })).toBe(true);
+  });
+
+  it('leaves room for the others among as many as can be drawn', () => {
+    const many = Array.from({ length: 600 }, (_, i) => frame({ i: String(i) }, [i]));
+    const all = cutHeld(answer('w', many), by({ most: 500 }));
+    const one = withRoom(all);
+    expect(shown(one)).toHaveLength(499);
+    expect(shown(one)).not.toContain('100');
+    expect(one.planned.top).toMatchObject({ k: 499, series: 600 });
+    expect(one.other?.name).toBe('Other (101)');
+    expect(one.other?.values[0]).toBe((100 * 101) / 2);
+    const few = cutHeld(answer('w', many), by({ most: 499 }));
+    expect(withRoom(few)).toBe(few);
+    const whole = answer('w', many.slice(0, 500));
+    expect(withRoom(whole)).toBe(whole);
   });
 
   it('tells a server’s sum from the series', () => {

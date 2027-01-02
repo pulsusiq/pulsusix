@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -77,5 +78,38 @@ func TestTopRestMany(t *testing.T) {
 	rec := postJSON(h, rangePath, rankBody("w", cappedSpan, `"top":{"k":3,"by":"mean","rest":"sum"}`))
 	if got := topOfBody(t, rec.Body.Bytes()); rec.Code != 200 || strings.Contains(got, "rest") || len(pods(rankedOf(t, "sum", rec))) != 3 {
 		t.Errorf("%d: %s", rec.Code, got)
+	}
+}
+
+// itest:top-rest: of those that the source chose for each moment there may be more than are given. What is left out of them is no
+// sum of all others, so there is none, and nothing looks like a series without labels.
+func TestTopRestOfEachMoment(t *testing.T) {
+	chosen := changing()[:2]
+	for i := range 700 {
+		v := make([]string, 10)
+		v[i%10] = "100"
+		chosen = append(chosen, topSeries{pod: fmt.Sprintf("y%03d", i), values: v})
+	}
+	url, _ := topSource(t, func(q string) (int, []topSeries) {
+		switch {
+		case strings.Contains(q, " @ "):
+			return 422, nil
+		case strings.Contains(q, "topk("):
+			return 200, chosen
+		}
+		ss := make([]topSeries, 1500)
+		for i := range ss {
+			ss[i] = topSeries{pod: fmt.Sprintf("p%04d", i), values: steady("1")}
+		}
+		return 200, ss
+	})
+	h, _ := queryGateway(t, url, pulsusdb.Options{Limits: pulsusdb.Limits{MaxPoints: 10_000}})
+	rec := postJSON(h, rangePath, rankBody("w", cappedSpan, `"top":{"k":50,"by":"mean","rest":"sum"}`))
+	got := pods(rankedOf(t, "each moment", rec))
+	if rec.Code != 200 || len(got) != 500 || slices.Contains(got, "") {
+		t.Errorf("%d: %d series, one without labels: %v; want 500 and none", rec.Code, len(got), slices.Contains(got, ""))
+	}
+	if top := topOfBody(t, rec.Body.Bytes()); strings.Contains(top, "rest") || !strings.Contains(top, `"chosen":702`) {
+		t.Errorf("planned.top %s, want 702 chosen and no rest", top)
 	}
 }

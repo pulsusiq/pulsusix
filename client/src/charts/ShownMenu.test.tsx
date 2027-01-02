@@ -17,6 +17,12 @@ describe('unit:shown-menu', () => {
     [{ value: 'all', n: 412, drawn: 412 }, 'All 412'],
     [{ value: 'all', n: 1200, drawn: 1200 }, '500 of 1,200'],
     [{ value: 'range', n: 412, drawn: 0 }, 'Range of 412'],
+    [{ value: 'range', n: 0, drawn: 0 }, 'Range'],
+    [{ value: 'top10', n: 0, drawn: 0 }, 'Top 10'],
+    [
+      { value: 'top10', n: 9000, drawn: 300, atLeast: true, by: 'moment' },
+      'Top 10 of at least 9,000 at each moment',
+    ],
   ] as const)('%o', (p, words) => {
     expect(shownWords(p).join(' ').trim()).toBe(words);
   });
@@ -40,6 +46,19 @@ describe('unit:shown-menu', () => {
     expect(items[4]).toHaveAttribute('aria-checked', 'true');
     await user.keyboard('{ArrowDown}{Enter}');
     expect(onChange).toHaveBeenCalledWith('range');
+  });
+
+  it('says what shows, and has what was chosen, which may not be there yet', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<ShownMenu value="top50" chosen="range" n={412} drawn={50} onChange={onChange} />);
+    await user.click(screen.getByRole('button', { name: 'Series shown: Top 50 of 412 by average' }));
+    expect(await screen.findByRole('menuitemradio', { name: 'Range' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await user.click(screen.getByRole('menuitemradio', { name: 'Top 50' }));
+    expect(onChange).toHaveBeenCalledWith('top50');
   });
 
   it('a top of the query is its words, and all is what the query gives', async () => {

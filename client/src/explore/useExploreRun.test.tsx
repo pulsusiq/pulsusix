@@ -565,3 +565,55 @@ it.each([
   });
   expect(asOfMs).toBe(toNow ? end : undefined);
 });
+
+describe('explore: what is read behind a whole answer (T07-043)', () => {
+  it.each([
+    ['a quick one is, in parts', 100, true],
+    ['one that took the source long isn’t asked for once more', 5000, false],
+  ])('%s', async (_, tookMs, want) => {
+    let at = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => at);
+    const stub = new StubApi();
+    const real = stub.queryRange.bind(stub);
+    vi.spyOn(stub, 'queryRange').mockImplementation(async (...a) => {
+      const answer = await real(...a);
+      at += tookMs;
+      return answer;
+    });
+    const store = createRangeStore({ api: stub, scheduler: createScheduler(), now: () => 0 });
+    const retain = vi.spyOn(store, 'retain');
+    let shown: unknown = null;
+    function Run() {
+      shown = useExploreRun({
+        tenant: 'demo',
+        q: 'up',
+        inputs: { lang: null, degraded: true, stepMs: 15_000, rate: true },
+        widthPx: 1200,
+        window: W,
+        most: 50,
+      }).shown;
+      return null;
+    }
+    render(
+      <Providers
+        deps={{
+          api: stub,
+          queryClient: new QueryClient(),
+          clock: createClock(() => W.toMs),
+          timeZone: 'UTC',
+        }}
+        rangeStore={store}
+      >
+        <Run />
+      </Providers>,
+    );
+    await waitFor(() => {
+      expect(shown).not.toBeNull();
+    });
+    await waitFor(() => {
+      expect(retain).toHaveBeenCalled();
+    });
+    expect(retain.mock.calls.at(-1)?.[1].answered === true).toBe(want);
+    vi.restoreAllMocks();
+  });
+});

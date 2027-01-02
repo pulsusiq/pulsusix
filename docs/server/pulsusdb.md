@@ -659,13 +659,16 @@ Implements [T07-044](../../designs/technical/T07-scene-query-planner.md) (`prom/
 | `rest` | The answer |
 |---|---|
 | `sum` | the `k` highest and, last, one more series without labels: what the others add up to at each step. It isn't there when nothing was left out, nor when the source gave only a part (`partial`): the sum would be of that part |
-| `range` | three series in place of any, whatever `k` is: those with the label `range` = `highest`, `average` and `lowest`, over all series at each step. `series` is of how many |
+| `range` | three series in place of any, whatever `k` is: those with the label `range` = `highest`, `average` and `lowest`, over all series at each step. Of ten series and more two follow, `p90` and `p10`: between these percentiles are the middle 80 %, as PromQL's `quantile` has them, of the series with a number at that step. `series` is of how many |
 
-`SelectRange` holds none of the series that it reads. A moment without a number counts for nothing beside one, and stays one where there is none. Where the source doesn't give all series it works the range out itself, in one read, and `series` is then the most that a step had:
+`SelectRange` holds the series that it reads, whose answer is no larger than the client takes, until it has the percentiles. A moment without a number counts for nothing beside one, and stays one where there is none. Where the source doesn't give all series it works the range out itself, in one read and so at one rollup level, and `series` is then the most that a step had:
 
 ```
 label_replace(max((X) <= +Inf), "range", "highest", "", "") or label_replace(avg(…), …) or label_replace(min(…), …) or label_replace(count(…), …)
+  or label_replace(quantile(0.9, …), …) or label_replace(quantile(0.1, …), …)
 ```
+
+Where that is refused or too long to send, it is asked for without the percentiles.
 
 Tests: `unit:top-rest`, `itest:top-rest`.
 

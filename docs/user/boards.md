@@ -609,7 +609,9 @@ or fewer it comes with the panel's other tools, when you point at the panel. Pre
 - **All**: a chart draws 500 at most, and the button then says **500 of 1,200**. Bar gauges and tables have them all, and a bar chart draws as many as fit and says so
   below it.
 - **Range**, on lines that aren't stacked: a band from the highest to the lowest value of all series at each moment, with their average as the
-  strong line in it. The card, the legend and the table have those three. Lines of two axes, and lines drawn upside down, have bands of their
+  strong line in it. The card, the legend and the table have those three. With ten
+  series or more the darker area in it has the **Middle 80 %** of them, from the 10th to the 90th percentile, as one line with both values,
+  so one or two series far above the others don't hide where most are. Lines of two axes, and lines drawn upside down, have bands of their
   own. Where the panel or an override stacks any lines there is no Range: a panel saved with it shows all.
 
 In a narrow panel the button says less, **Top 10** or only its sign, so that the title can be read.

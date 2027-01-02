@@ -105,6 +105,19 @@ export function rowHover(p: Pick<SeriesTableProps, 'emphasisKey' | 'onRowHover'>
   };
 }
 
+/** The text of `v`, a value of `r`, in its format; of an area from its lower end to it. */
+export function cellText(
+  p: Pick<SeriesTableProps, 'formats' | 'unit' | 'hovered'>,
+  r: SeriesRow,
+  c: ValueColumn,
+  v: number | null,
+): string {
+  const text = (x: number | null): string => formatField(x, formatOf(p.formats, r.key, p.unit));
+  if (r.low === undefined || v === null || Number.isNaN(v)) return text(v);
+  const low = c === 'last' && p.hovered ? (p.hovered.lows?.get(r.key) ?? null) : r.low[c];
+  return tp('range.span', { low: text(low), high: text(v) });
+}
+
 /** The letters at the end of a long label that always show. */
 const END = 8;
 /** A name or a label as short as this has room in any table. */
@@ -225,17 +238,16 @@ export function SeriesTable(p: SeriesTableProps): JSX.Element {
   const drawn = p.rows.slice(0, p.maxRows);
   const isolating = p.isolatedKey !== null && drawn.some((r) => r.key === p.isolatedKey);
   // Each row in its field format (#421, ADR-0071); a missing value reads its no-value text.
-  const num = (v: number | null, key: string): string =>
-    formatField(v, formatOf(p.formats, key, p.unit));
   const hovered = p.hovered ?? null;
   const cell = (r: SeriesRow, c: ValueColumn): number | null =>
     c === 'last' && hovered !== null ? (hovered.values.get(r.key) ?? null) : r[c];
+  const num = (r: SeriesRow, c: ValueColumn): string => cellText(p, r, c, cell(r, c));
   const title = (r: SeriesRow): string =>
     [
       r.name,
       ...p.columns.map((c) => {
         const label = c === 'last' && hovered !== null ? hovered.label : labelOf(c);
-        return `${label} ${num(cell(r, c), r.key)}`;
+        return `${label} ${num(r, c)}`;
       }),
     ].join('\n');
   return (
@@ -363,11 +375,7 @@ export function SeriesTable(p: SeriesTableProps): JSX.Element {
                     )}
                   </td>
                   {p.columns.map((c) => (
-                    <ValueCell
-                      key={c}
-                      text={num(cell(r, c), r.key)}
-                      state={p.cellState?.(cell(r, c)) ?? null}
-                    />
+                    <ValueCell key={c} text={num(r, c)} state={p.cellState?.(cell(r, c)) ?? null} />
                   ))}
                 </tr>
               );

@@ -12,7 +12,13 @@ export function storedUnit(u: Unit): string {
 }
 
 export function grabRow(data: FrameData | null, row: HoverRow, shown: string, unit: Unit): GrabRow {
-  const base = { name: row.name, value: row.value, shown, unit: storedUnit(unit) };
+  const base = {
+    name: row.name,
+    value: row.value,
+    ...(row.low === undefined ? {} : { low: row.low }),
+    shown,
+    unit: storedUnit(unit),
+  };
   const all = data?.kind === 'series' ? data.series.find((s) => s.key === row.key)?.labels : null;
   if (!all) return base;
   // The tooltip cuts long values; here they are whole.

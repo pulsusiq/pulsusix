@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Review |
-| **Version** | 1.57-rc · 2027-01-02 |
+| **Version** | 1.58-rc · 2027-01-02 |
 | **Milestone** | M-UI1 (metrics, step/level, dedupe, cancel, passes P0–P4, human budgets, expressions) → M-UI2 (all signals, R2/R9 fallbacks, fusion, approach prefetch) → M-UI3 (local placement, R5/R6 fallbacks, Postgres fallback pyramids, level-split) → M-UI4 (virtual sources, BFF joins, agent budgets) → M-UI5 (Board variables, 200 viewports) |
 | **Related ADRs** | [ADR-0015](../adr/0015-go-bff.md), [ADR-0014](../adr/0014-typescript-react-web-client.md) (supersede ADR-0001), [ADR-0005](../adr/0005-arrow-wire-format.md), [ADR-0006](../adr/0006-pulsusdb-and-postgres.md), [ADR-0012](../adr/0012-derived-state-in-postgres.md), [ADR-0013](../adr/0013-metrics-data-scopes.md), [ADR-0021](../adr/0021-query-planning-is-server-side.md), [ADR-0070](../adr/0070-stable-top-k-in-the-bff.md) |
 | **Source draft** | plans/tech/T07-scene-query-planner.md (not tracked) |
@@ -1325,7 +1325,9 @@ Tests: `unit:top-select`, `unit:top-texts`, `unit:cut`, `unit:top-cases`, `itest
 #### T07-044 — What a cut leaves out is still known
 **MUST** — A request that is cut (T07-043) MAY ask what else is given of the series that are left out (`rest`). `sum`: one more series, the
 last and without labels, what they add up to at each step, so that a stack keeps its total. `range`: in place of any series three, with
-the label `range`: the highest, the average and the lowest of all at each step, of however few series. A step that no series has isn't there; a
+the label `range`: the highest, the average and the lowest of all at each step, of however few series; of ten and more also
+`p90` and `p10`, PromQL's `quantile` of 0.9 and 0.1 over the series with a number at that step. The source MUST work all of them out in one
+request, so that they have one rollup level; where it refuses, it is asked without the percentiles. A step that no series has isn't there; a
 moment without a number counts for nothing beside one.
 
 The sum MUST NOT be given where the source gave only a part of all series, or chose them for each moment, also when more of these are left
@@ -1676,3 +1678,4 @@ R13/R14 paths are flag-gated per cluster as PulsusDB ships them.
 | 1.55-rc | 2027-01-02 | T07-043: behind a whole answer of one request its own parts are read in the background, then those beside it |
 | 1.56-rc | 2027-01-02 | New T07-044: what a cut leaves out as a sum, and the range of all series; Satisfies row VIZ-153 |
 | 1.57-rc | 2027-01-02 | T07-044: an answer knows for which choice it was read; no sum of a choice at each moment; T07-043: nothing is read behind a slow answer, and none is joined with the store's parts |
+| 1.58-rc | 2027-01-02 | T07-044: the percentiles of a range |

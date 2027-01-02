@@ -10,6 +10,8 @@ export interface GrabRow {
   readonly name: string;
   /** The stored value, in full; not finite = none. */
   readonly value: number;
+  /** It is an area, from this value to `value`. */
+  readonly low?: number;
   /** The value as the tooltip shows it, with its unit. */
   readonly shown: string;
   /** What `value` is counted in; absent or '' = a number. */
@@ -98,6 +100,11 @@ export function grabTime(ms: number, tz: string): string {
   return `${p('year')}-${p('month')}-${p('day')} ${p('hour')}:${p('minute')}:${p('second')}.${p('fractionalSecond')} ${offset === '' ? '+00:00' : offset}`;
 }
 
+const rawOf = (r: GrabRow): string => {
+  const [low, high] = [raw(r.low ?? NaN), raw(r.value)];
+  return low === '' || high === '' ? high : `${low} – ${high}`;
+};
+
 type Row = readonly string[];
 const widthOf = (s: string): number => Array.from(s).length;
 
@@ -156,7 +163,7 @@ function severalText(rows: readonly GrabRow[], across: number): string[][] {
   const body = rows.map((r, i) => [
     ...(hasNames ? [ownName(r)] : []),
     ...differ.map((n) => maps[i]?.get(n) ?? ''),
-    raw(r.value),
+    rawOf(r),
     r.shown,
   ]);
   const table = columns([head, ...body], new Set([head.length - 2, head.length - 1]));
@@ -174,7 +181,7 @@ function oneText(r: GrabRow): string[][] {
   const name = ownName(r);
   const lines = pairs([
     ...(name === '' ? [] : [['series', name]]),
-    ...(raw(r.value) === '' ? [] : [['value', raw(r.value)]]),
+    ...(rawOf(r) === '' ? [] : [['value', rawOf(r)]]),
     ['shown', r.shown],
     ...(r.labels ?? []).map(([n, v]) => [labelHead(n), v]),
   ]);
@@ -202,7 +209,9 @@ function rowMembers(r: GrabRow, pad: string): (readonly [string, string])[] {
     ...(name === ''
       ? []
       : [[r.isTotal === true ? 'name' : 'series', JSON.stringify(name)] as const]),
-    ['value', jsonNumber(r.value)],
+    ...(r.low === undefined
+      ? [['value', jsonNumber(r.value)] as const]
+      : [['from', jsonNumber(r.low)] as const, ['to', jsonNumber(r.value)] as const]),
     ...(r.unit ? [['unit', JSON.stringify(r.unit)] as const] : []),
     ...(labels.length === 0 ? [] : [['labels', object(labels, `${pad}  `)] as const]),
   ];
@@ -253,7 +262,7 @@ export function grabText(g: Grab, format: GrabFormat, across = LINE_MAX): string
     const body = g.rows.map((r) => [
       ...(at === null ? [] : [at]),
       csvCell(r.name),
-      raw(r.value),
+      rawOf(r),
       csvCell(r.shown),
     ]);
     return [head, ...body].map((r) => r.join(',')).join('\n');

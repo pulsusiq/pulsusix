@@ -34,7 +34,10 @@ export function labelTable(
   const by = new Map(series.map((s) => [s.key, s.labels]));
   const all = rows.flatMap((row): LabelRow[] => {
     const labels = by.get(row.key);
-    return labels === undefined ? [] : [{ row, labels, name: seriesName(labels) }];
+    // The middle of a range is no series.
+    return labels === undefined || row.low !== undefined
+      ? []
+      : [{ row, labels, name: seriesName(labels) }];
   });
   const names = [...new Set(all.flatMap((r) => Object.keys(r.labels)))].sort(byName);
   const [first] = all;

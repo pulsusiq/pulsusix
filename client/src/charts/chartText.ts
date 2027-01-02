@@ -17,6 +17,7 @@ import type {
   VisSpec,
   TimeWindow,
 } from '../engine/api';
+import { tp } from '../boards/t';
 import { formatClockSpan, formatRangeShort, formatTime, formatValue } from '../i18n/format';
 import { minStep } from '../engine/canvas2d/columns';
 import { space } from '../styles/tokens';
@@ -111,6 +112,13 @@ export function rowValueText(v: number, unit: Unit, format?: FieldFormat): strin
 }
 
 /** A line's field format of `key` (#421, ADR-0071); undefined for another kind or no format. */
+/** The value of `r` as `rowValueText`; that of an area has both its ends. */
+export function rowText(r: HoverRow, unit: Unit, format?: FieldFormat): string {
+  const high = rowValueText(r.value, unit, format);
+  if (r.low === undefined || Number.isNaN(r.value)) return high;
+  return tp('range.span', { low: rowValueText(r.low, unit, format), high });
+}
+
 export function rowFormat(spec: VisSpec, key: string): FieldFormat | undefined {
   return spec.kind === 'line' ? spec.fieldFormat?.[key] : undefined;
 }
@@ -141,6 +149,8 @@ export function sortedRows(rows: readonly HoverRow[], sort: TooltipSort = 'desc'
   if (sort === 'none') return [...rows];
   const sign = sort === 'asc' ? 1 : -1;
   return [...rows].sort((a, b) => {
+    // An area stands after the lines: it has two values.
+    if ((a.low === undefined) !== (b.low === undefined)) return a.low === undefined ? -1 : 1;
     const na = Number.isNaN(a.value);
     const nb = Number.isNaN(b.value);
     if (na !== nb) return na ? 1 : -1;
@@ -486,7 +496,7 @@ export function crosshairText(
   return t('chart.crosshair.value', {
     time,
     name: row.name,
-    value: rowValueText(row.value, valueUnit(spec), rowFormat(spec, row.key)),
+    value: rowText(row, valueUnit(spec), rowFormat(spec, row.key)),
     index: i + 1,
     total: rows.length,
   });

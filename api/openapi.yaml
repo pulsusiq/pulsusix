@@ -3067,7 +3067,7 @@ components:
         buckets: { type: boolean, default: false }   # a histogram is drawn as one picture: an answer that has nothing but its buckets isn't cut
         # What else is given of the series that are left out (T07-044). sum: one more series, the last, without labels: what they
         # add up to at each step. range: in place of any series three, with the label range = highest, average and lowest: those of
-        # all series at each step, whatever k is. Not with keep.
+        # all series at each step, whatever k is; of ten series and more p90 and p10 as well, percentiles at each step. Not with keep.
         rest: { type: string, enum: [sum, range] }
         many:
           type: object
@@ -3183,7 +3183,7 @@ components:
         as_of: { type: integer, format: int64, minimum: 1 }
         chosen: { type: integer, minimum: 1 }
         # sum: the last series of the answer is what those left out add up to, where the source gave all of them. range: the
-        # answer is the highest, the average and the lowest of all series at each step.
+        # answer is the highest, the average, the lowest and the two percentiles of all series at each step.
         rest: { type: string, enum: [sum, range] }
     PlannedRank:
       description: >-

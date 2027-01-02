@@ -8,10 +8,10 @@
  */
 import type { JSX, Ref } from 'react';
 import { DialogTrigger } from 'react-aria-components';
-import { rowHover, SeriesTable, type SeriesTableProps } from '../../charts/SeriesTable';
+import { cellText, rowHover, SeriesTable, type SeriesTableProps } from '../../charts/SeriesTable';
 import { RowSwatch } from '../../charts/Swatch';
 import tableStyles from '../../charts/SeriesTable.module.css';
-import { formatField, formatOf } from '../../vis/fieldFormat';
+import type { SeriesRow } from '../../explore/seriesRows';
 import { t } from '../../i18n/t';
 import { Button } from '../../kit/Button';
 import { cx } from '../../kit/cx';
@@ -22,19 +22,19 @@ import type { HoldOrder } from './useHeldOrder';
 import styles from './Board.module.css';
 
 /**
- * A legend item's value, in its series' field format (`k`, #421): mono and muted, or `text` with a
+ * A legend item's value, in its series' field format (#421): mono and muted, or `text` with a
  * threshold state's glyph and label.
  */
 export function LastValue({
   table,
   v,
-  k,
+  row,
 }: {
   table: SeriesTableProps;
   v: number | null;
-  k: string;
+  row: SeriesRow;
 }) {
-  const text = formatField(v, formatOf(table.formats, k, table.unit));
+  const text = cellText(table, row, 'last', v);
   const state = table.cellState?.(v) ?? null;
   if (state === null) {
     return (
@@ -86,7 +86,7 @@ export function LegendCompact({
               <LastValue
                 table={table}
                 v={hovered === null ? r.last : (hovered.values.get(r.key) ?? null)}
-                k={r.key}
+                row={r}
               />
             </>
           );

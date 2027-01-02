@@ -6,6 +6,14 @@ import type { RankStat } from '../data/decode';
 import type { SeriesFrame } from '../data/frames';
 import { compensatedMean } from './mean';
 
+/** PromQL's quantile of `sorted` numbers, the least first: linear between two of them. */
+export function quantileOf(sorted: ArrayLike<number>, q: number): number {
+  const at = q * (sorted.length - 1);
+  const [low, high] = [sorted[Math.floor(at)] ?? NaN, sorted[Math.ceil(at)] ?? NaN];
+  const w = at - Math.floor(at);
+  return w === 0 ? low : low * (1 - w) + high * w;
+}
+
 /** The server's statistic of a series: a moment without a number doesn't count, an infinity does. */
 export function statOf(s: SeriesFrame, by: RankStat): number {
   const values = s.values.filter((v) => !Number.isNaN(v));
@@ -17,13 +25,8 @@ export function statOf(s: SeriesFrame, by: RankStat): number {
       return values.reduce((a, b) => Math.max(a, b), -Infinity);
     case 'mean':
       return compensatedMean(values, false);
-    case 'p95': {
-      const sorted = values.toSorted();
-      const at = 0.95 * (sorted.length - 1);
-      const [low, high] = [sorted[Math.floor(at)] ?? NaN, sorted[Math.ceil(at)] ?? NaN];
-      const w = at - Math.floor(at);
-      return w === 0 ? low : low * (1 - w) + high * w;
-    }
+    case 'p95':
+      return quantileOf(values.toSorted(), 0.95);
   }
 }
 

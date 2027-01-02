@@ -129,6 +129,7 @@ import { arcHidden, gaugeTileRects, unjudgedText } from '../engine/canvas2d/gaug
 import { laneNames } from '../vis/laneNames';
 import { tooltipOf, withoutTooltip } from '../vis/tooltip';
 import { namedHover, seriesNames } from '../vis/legendFormat';
+import { foldSpans } from '../vis/spans';
 import { useAreaAllowed, useGlowAllowed } from './useAreaAllowed';
 import { useStateMembers } from './useStateMembers';
 import { BOTTOM, laneBandOf, marksTime } from '../engine/canvas2d/layout';
@@ -1157,7 +1158,8 @@ function ChartFrameBody({
         setSummary(s);
         latest.current.onSummary?.(s);
       }),
-      frame.on('hover', (h) => {
+      frame.on('hover', (raw) => {
+        const h = foldSpans(raw, latest.current.frameData);
         // In 3D the hovered lane's row is the selected one (owner decision 2026-11-30), in the
         // tooltip's sort (T27-016).
         const lane = h !== null && 'lane' in h ? h.lane : undefined;

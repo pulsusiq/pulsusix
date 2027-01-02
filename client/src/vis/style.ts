@@ -607,7 +607,9 @@ export function swatchShapes(
   return (key) => {
     const s = styleFor(spec, key, sides.size > 1);
     // A range: its edges are fine, and the line in the middle is what is looked for.
-    if (hasBand && s.dash == null) return isBand(key) ? 'edge' : 'middle';
+    // Its middle is an area alone.
+    if (hasBand && s.dash == null)
+      return !isBand(key) ? 'middle' : s.width === 0 ? 'square' : 'edge';
     if (s.draw === 'bars') return 'square';
     if (s.draw === 'points') return 'disc';
     // Its fill alone.

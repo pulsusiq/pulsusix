@@ -33,7 +33,7 @@ import type { SeriesFrame } from '../data/frames';
 import type { QueryLanguage } from '../editor/lang/types';
 import { asOf, fromInstant, fromRange, type ExploreResult, type VisParam } from '../vis/autovis';
 import type { FramePlan } from '../vis/framePlan';
-import { rangeNamed, rangeOf } from '../vis/madeUp';
+import { rangeNamed, rangeOf, withoutMiddle } from '../vis/madeUp';
 import { overQueryLimit } from './querySize';
 import {
   cutHeld,
@@ -662,7 +662,7 @@ export function useExploreRun(a: RunInput): ExploreRun {
         return {
           series:
             beside?.rest === 'range' && all.length > 0
-              ? rangeOf(all)
+              ? withoutMiddle(rangeOf(all))
               : keep === undefined
                 ? all
                 : all.filter((s) => keep.includes(s.key)),
@@ -699,7 +699,7 @@ export function useExploreRun(a: RunInput): ExploreRun {
           result.kind !== 'series'
             ? []
             : cut?.rest === 'range'
-              ? rangeNamed(result.series)
+              ? withoutMiddle(rangeNamed(result.series))
               : result.series,
         // The source's choice of another moment than that of the present may lack lines that it had.
         isPart:

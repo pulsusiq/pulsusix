@@ -142,7 +142,7 @@ export function mergeAnswers(
       lines.set(key, { at: a.at, letter, raw: s.key });
       units.set(key, a.units.value);
       const row = shorts.get(s.key);
-      short.set(key, `${letter} · ${s.name ?? row?.short ?? nameOf(a.text)}`);
+      short.set(key, `${letter} · ${s.span?.name ?? s.name ?? row?.short ?? nameOf(a.text)}`);
       if (row?.brief !== undefined) brief.set(key, `${letter} · ${row.brief}`);
       const whole =
         s.name === undefined && Object.keys(s.labels).length === 0
@@ -152,6 +152,9 @@ export function mergeAnswers(
         ...s,
         key,
         name: `${letter} · ${whole}`,
+        ...(s.span === undefined
+          ? {}
+          : { span: { low: keyOf(letter, s.span.low), name: `${letter} · ${s.span.name}` } }),
         // The sides of a range have one colour, that of their query.
         ...(isSide(s.key) ? { colourIndex: LETTERS.indexOf(letter) } : {}),
       };

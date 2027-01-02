@@ -23,7 +23,7 @@ import { framePlan, type FramePlan } from '../../vis/framePlan';
 import { settleColours } from '../../vis/settleColours';
 import type { PanelUnits } from '../../vis/units';
 import { shownNumber } from '../../charts/ShownMenu';
-import { isMadeUp, isSide, SIDES, sideKey } from '../../vis/madeUp';
+import { isMadeUp, isSide, SIDES, sideKey, withoutMiddle } from '../../vis/madeUp';
 import { tp } from '../../boards/t';
 import { partsOf, roomsOf, withOther, withRoom } from '../cut';
 import { seriesCounts } from '../statusText';
@@ -272,10 +272,10 @@ export function useDrawing(p: DrawingInput): Drawing {
   const missing = useMemo(() => {
     const { of, series } = earlier.read;
     if (ago === null || !earlier.settled || present === null || of.length === 0) return null;
+    // Of a range's middle nothing is drawn for the earlier time.
+    const now = withoutMiddle(present);
     const lines =
-      merged === null
-        ? present
-        : present.filter((s) => of.includes(merged.lines.get(s.key)?.at ?? -1));
+      merged === null ? now : now.filter((s) => of.includes(merged.lines.get(s.key)?.at ?? -1));
     // Of all that are drawn: one whose earlier time isn't read leaves it open whether there was any data.
     // A line that only had no room isn't gone.
     const noRoom = new Set(
@@ -290,7 +290,7 @@ export function useDrawing(p: DrawingInput): Drawing {
     );
     for (const s of present) noRoom.delete(s.key);
     const then = series.filter((s) => !noRoom.has(s.key));
-    return { ...coverageOf(lines, then), all: present.length };
+    return { ...coverageOf(lines, then), all: now.length };
   }, [ago, earlier.settled, earlier.read, present, merged, mine, each]);
   const formats = drawing?.formats ?? null;
   const highest = useMemo(() => {

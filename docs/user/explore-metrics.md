@@ -237,7 +237,7 @@ Of a query with more than 50 series the chart and the table show the 50 highest.
 |---|---|
 | **Top 10**, **20**, **50**, **100** | the highest over the whole time range |
 | **All** | every series, 500 of each query at most; the button then says *500 of 1,200*. Bars have 499 and *Other*; several queries share the 500, each with its own *Other* in bars |
-| **Range** | on a line chart: a band from the highest to the lowest value of all series, and their average as the strong line in it. The card beside the pointer, and the table, have the three values |
+| **Range** | on a line chart: a band from the highest to the lowest value of all series, and their average as the strong line in it. The card beside the pointer, and the table, have the three values. With ten series or more the darker area in it has the **Middle 80 %** of them, from the 10th to the 90th percentile |
 
 A series keeps its colour whatever you choose. In **Bars** and **Pie** what is left out is one last part, *Other (402)*, so that the total stays right. With several queries each has a top, or a band, of its own. The address, a saved query and the browser's Back keep the choice, as they keep the kind of chart. A stat, a heatmap and a state timeline have none.
 

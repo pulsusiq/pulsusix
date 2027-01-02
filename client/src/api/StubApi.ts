@@ -49,7 +49,7 @@
  * `PolicyTree`, take the place of the one contact point and of the routes.
  * HTTP builds compile these hooks out.
  */
-import { SIDES, sidesAt, sumAt } from '../vis/sides';
+import { sidesAt, sumAt } from '../vis/sides';
 import { checkBoardSpec, canonicalJson } from '../boards/spec';
 import type { StubImports } from './stub/imports';
 import type { StubContacts } from './stub/contacts';
@@ -450,11 +450,11 @@ function cutSeries(
   const { k, by, keep, rest } = top;
   if (keep !== undefined) return { series: all.filter((s) => keep.includes(s.key)) };
   if (rest === 'range') {
-    const { timestamps, values } = sidesAt(all);
+    const { timestamps, sides } = sidesAt(all);
     return {
-      series: SIDES.map((range) => {
+      series: sides.map(([range, values]) => {
         const labels = { range };
-        return { key: keyHash(labels), labels, timestamps, values: values[range] };
+        return { key: keyHash(labels), labels, timestamps, values };
       }),
       top: { k, by, series: all.length, partial: false, rest },
     };

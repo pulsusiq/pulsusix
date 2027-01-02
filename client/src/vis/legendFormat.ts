@@ -118,7 +118,13 @@ export function seriesNames(data: FrameData, format: string | null): SeriesNames
  */
 export function namedHover(h: HoverEvent | null, names: SeriesNames | null): HoverEvent | null {
   if (h === null || names === null || h.tMs === null || h.rows.length === 0) return h;
-  return { ...h, rows: h.rows.map((r) => ({ ...r, name: names.get(r.key) ?? r.name })) };
+  return {
+    ...h,
+    rows: h.rows.map((r) =>
+      // An area is named as one (`foldSpans`), its ends otherwise.
+      r.low === undefined ? { ...r, name: names.get(r.key) ?? r.name } : r,
+    ),
+  };
 }
 
 const codeUnits = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

@@ -11,6 +11,7 @@ import type { FieldSources } from '../vis/fields';
 import { hasValue, ranked } from '../vis/highest';
 import {
   drawnOrder,
+  hasMiddle,
   otherKey,
   otherName,
   otherNamed,
@@ -324,6 +325,9 @@ function rangeView(v: FrameView, sources: FieldSources | undefined, n: number): 
   }
   const all = [...bands.values()];
   const told = toldApart(all.map((b) => b.words));
+  // By what the window has, for every list alike.
+  const inside = new Map(result.series.map((s) => [s.key, s]));
+  const middles = all.map((b) => hasMiddle(b.keys.flatMap((k) => inside.get(k) ?? [])));
   const of: Change['of'] = (series) => {
     const byKey = new Map(series.map((s) => [s.key, s]));
     return all.flatMap((b, i) =>
@@ -331,13 +335,14 @@ function rangeView(v: FrameView, sources: FieldSources | undefined, n: number): 
         b.keys.flatMap((k) => byKey.get(k) ?? []),
         i,
         told[i],
+        middles[i],
       ),
     );
   };
   const styles: Record<string, SeriesStyle> = {};
   const formats: Record<string, FieldFormats[string]> = {};
   all.forEach((b, i) => {
-    const keys = SIDES.map((side) => sideKey(side, i));
+    const keys = SIDES.slice(0, middles[i] === true ? undefined : 3).map((x) => sideKey(x, i));
     const given = { colour: i % OTHER_COLOUR, ...(b.axis === undefined ? {} : { axis: b.axis }) };
     const one = b.keys[0] ?? '';
     Object.assign(styles, rangeStyles(styleFor(spec, one, isSplit), keys, given));
@@ -360,7 +365,10 @@ function rangeView(v: FrameView, sources: FieldSources | undefined, n: number): 
   };
   const made = changedView(
     v,
-    { id: `range ${all.map((b, i) => `${told[i] ?? ''} ${b.keys.join(' ')}`).join('|')}`, of },
+    {
+      id: `range ${all.map((b, i) => `${told[i] ?? ''} ${String(middles[i])} ${b.keys.join(' ')}`).join('|')}`,
+      of,
+    },
     next,
   );
   const keys = all.map((_, i) => SIDES.map((side) => sideKey(side, i)));

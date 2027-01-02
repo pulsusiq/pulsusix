@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Review |
-| **Version** | 1.53-rc · 2027-01-02 |
+| **Version** | 1.54-rc · 2027-01-02 |
 | **Milestone** | M-UI1 (2D styles, axes, overlays, cursor sync) · M-UI3 (the 3D forms and the morph, with #94) |
 | **Related ADRs** | [ADR-0014](../adr/0014-typescript-react-web-client.md), [ADR-0022](../adr/0022-chart-thresholds-and-stat-sparkline.md), [ADR-0023](../adr/0023-chart-event-markers.md), [ADR-0031](../adr/0031-gpu-engine-default-renderer.md), [ADR-0036](../adr/0036-line-spec-area.md), [ADR-0043](../adr/0043-line-spec-style.md) |
 | **Source draft** | plans (not tracked) |
@@ -116,8 +116,8 @@ has the axis only when both have a total, the group when its axis has several, a
 which has no 0, the base of the first pile is the axis's floor, for bars and fills alike (#883).
 
 The renderers' own mode `band` (never in a board spec) adds nothing up: every series keeps its values, and each of the group but the first
-is filled as far as the first. A range (VIZ-153) is the lowest first and then the highest, both in a fine stroke, with the average as a plain
-line drawn after them, all in one colour; on a log axis a lowest of 0 or less is the axis's floor. It has no stacked total. The colour index
+is filled as far as the first. A range (VIZ-153) is the lowest first and then the highest, both in a fine stroke, then its middle, a second
+band without strokes, and the average as a plain line over them, all in one colour; on a log axis a lowest of 0 or less is the axis's floor. It has no stacked total. The colour index
 8 is `category-other`, for what a stack leaves out: no series has it by itself. Tests: `unit:style-geometry`, `unit:made-up`.
 
 #### T27-005 — Negative-Y
@@ -678,3 +678,4 @@ ADR-0036 picture; single-series 3D uses −1d and −7d layers.
 | 1.51-rc | 2027-01-02 | T27-016: a value in the card keeps its end |
 | 1.52-rc | 2027-01-02 | T27-016: the table under the chart has the card's order of labels |
 | 1.53-rc | 2027-01-02 | T27-004: the mode `band` of a range and the colour of what a stack leaves out; T27-016: a range's card (VIZ-153) |
+| 1.54-rc | 2027-01-02 | T27-004: the second band of a range |

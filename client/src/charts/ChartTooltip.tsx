@@ -34,7 +34,7 @@ import styles from './ChartFrame.module.css';
 import {
   hasCard,
   nearestLanes,
-  rowValueText,
+  rowText,
   rowWindow,
   singleRow,
   sortedRows,
@@ -305,7 +305,7 @@ export function ChartTooltip({
           rows: [
             ...rows.map((r) => {
               const format = formats?.[r.key];
-              return grabRow(data, r, rowValueText(r.value, unit, format), format?.unit ?? unit);
+              return grabRow(data, r, rowText(r, unit, format), format?.unit ?? unit);
             }),
             ...totals.map((x) => ({
               ...x,
@@ -394,7 +394,7 @@ export function ChartTooltip({
       )
     );
   };
-  const text = (r: HoverRow): string => rowValueText(r.value, unit, formats?.[r.key]);
+  const text = (r: HoverRow): string => rowText(r, unit, formats?.[r.key]);
   const row = (r: HoverRow, selectedRow: boolean) => (
     <div
       key={r.key}
@@ -469,7 +469,7 @@ export function ChartTooltip({
               {nearby.lane.name}
             </span>
             <span className={cx(styles['value'])} data-value="">
-              {rowValueText(nearby.lane.value, unit, formats?.[nearby.lane.key])}
+              {text(nearby.lane)}
             </span>
           </div>
           <div className={cx(styles['time'])} data-time="">
@@ -490,7 +490,7 @@ export function ChartTooltip({
                 {r.name}
               </span>
               <span className={cx(styles['value'])} data-value="">
-                {rowValueText(r.value, unit, formats?.[r.key])}
+                {text(r)}
               </span>
             </div>
           ))}

@@ -157,7 +157,9 @@ export function framePlan(
   const isolated =
     o.isolatedKey === null ? undefined : r.series.find((s) => s.key === o.isolatedKey);
   if (vis !== 'heatmap') {
-    const shown = isolated === undefined ? r.series : [isolated];
+    // An area has two ends, and is filled from the lower one.
+    const low = r.series.filter((s) => s.key === isolated?.span?.low);
+    const shown = isolated === undefined ? r.series : [...low, isolated];
     const series = vis === 'bars' ? commonGrid(shown) : shown;
     if (series === null) return { spec, data: null, notice: 'tooManyTimestamps' };
     // A bar stands over the step that ends at its point (#849).

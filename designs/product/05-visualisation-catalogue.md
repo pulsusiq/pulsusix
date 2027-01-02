@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Review |
-| **Version** | 1.36-rc · 2027-01-02 |
+| **Version** | 1.37-rc · 2027-01-02 |
 | **Requirement area** | `VIZ` |
 | **Source draft** | plans/05-visualisation-catalogue.md (not tracked) |
 | **Depends on** | [03 Interaction model](03-interaction-model.md) · [08 Visual language](08-visual-language.md) · [09 Performance contract](09-performance-contract.md) · [04 Surfaces](04-surfaces.md) · [07 Alerting](07-alerting.md) · [15 Estate navigation](15-estate-navigation.md) |
@@ -382,6 +382,8 @@ and says what shows and of how many.
   moment there, the last one, so of what is left out only those count that are still there then.
 - **The range** is a band from the highest to the lowest value of all series at each moment, with their average as a line in it, and a
   gap where there is nothing. Each query, each axis, and mirrored lines have a band of their own. The card, the legend and the table have these three, and the card says of how many series they are.
+  Of ten series and more it MUST have a second, darker area for the middle 80 % of them, from the 10th to the 90th percentile at each
+  moment, which is one more line, *Middle 80 %*, with both values there and in what is copied.
 - **On a board** it is chosen for oneself, until the page is left, and nothing is asked for anew. What everybody sees at first is a
   setting of the panel. On the PromQL page it is in the address.
 - It is offered for lines, bars over time, bar charts, bar gauges, tables and pies. Bars in groups, a table of several queries or with a
@@ -1871,6 +1873,7 @@ board.
 | 1.34-rc | 2027-01-02 | New VIZ-153: how many of its series a chart shows, the highest or the range of all, and what that does of VIZ-007 |
 | 1.35-rc | 2027-01-02 | VIZ-153: a part for each stack, a band for each axis and side; in a narrow panel the title is readable |
 | 1.36-rc | 2027-01-02 | VIZ-153: what *Other* is in a pie |
+| 1.37-rc | 2027-01-02 | VIZ-153: a range has an area for the middle 80 % of its series |
 
 ## Resolved during formalisation
 

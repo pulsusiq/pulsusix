@@ -55,7 +55,7 @@ export function LegendList({
                 <LastValue
                   table={table}
                   v={hovered === null ? r.last : (hovered.values.get(r.key) ?? null)}
-                  k={r.key}
+                  row={r}
                 />
               )}
             </>

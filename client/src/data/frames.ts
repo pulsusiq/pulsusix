@@ -39,6 +39,11 @@ export interface SeriesFrame {
   /** Of a series that is worked out of others (`vis/madeUp.ts`): its colour, which no other takes. Absent on every other. */
   readonly colourIndex?: number;
   /**
+   * It is the upper end of an area of which the series with the key `low` is the lower one: the two are said as one, `name`, with
+   * both values (the middle of a range, `vis/madeUp.ts`). Absent on every other.
+   */
+  readonly span?: { readonly low: string; readonly name: string };
+  /**
    * A series a complete refresh no longer returned (T21-008 (b)): appended by the state timeline's
    * key memory with no samples, and drawn Unknown, "no longer returned". Absent on every other.
    */

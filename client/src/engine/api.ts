@@ -807,6 +807,8 @@ export interface HoverRow {
   readonly value: number;
   /** Where the value is drawn when that differs: a stacked series' top (T27-004); absent = value. */
   readonly drawn?: number;
+  /** The host's own: the row is of an area (`SeriesFrame.span`) from this value to `value`. */
+  readonly low?: number;
 }
 
 /** The hover of a time chart: the crosshair's time and the rows under it. */

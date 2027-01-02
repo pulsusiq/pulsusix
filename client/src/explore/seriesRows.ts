@@ -30,6 +30,8 @@ export interface SeriesRow {
   readonly min: number | null;
   /** The mean of the non-NaN values (±Inf included); `null` when none or when it is NaN. */
   readonly mean: number | null;
+  /** The same of the lower end of an area (`SeriesFrame.span`), which the row is of: from these to those. Absent on every other. */
+  readonly low?: Pick<SeriesRow, 'last' | 'max' | 'min' | 'mean'>;
 }
 
 export type SortColumn = 'series' | 'min' | 'mean' | 'last' | 'max';
@@ -72,7 +74,7 @@ export function seriesRows(
     case 'series': {
       const settled = settleColours(r.series);
       const given = new Map(drawn.map((m) => [m.key, seriesColourIndex(m)]));
-      return r.series.map((s) => {
+      const rows = r.series.map((s): SeriesRow => {
         let last: number | null = null;
         let max: number | null = null;
         let min: number | null = null;
@@ -87,7 +89,7 @@ export function seriesRows(
         const mean = Number.isNaN(m) ? null : m;
         return {
           key: s.key,
-          name: seriesDisplayName(s, format),
+          name: s.span?.name ?? seriesDisplayName(s, format),
           colourIndex: given.get(s.key) ?? settled.get(s.key) ?? null,
           last,
           max,
@@ -95,6 +97,18 @@ export function seriesRows(
           min,
         };
       });
+      const spans = new Map(
+        r.series.flatMap((s) => (s.span === undefined ? [] : [[s.key, s.span.low] as const])),
+      );
+      if (spans.size === 0) return rows;
+      const ends = new Set(spans.values());
+      const byKey = new Map(rows.map((x) => [x.key, x]));
+      return rows
+        .filter((x) => !ends.has(x.key))
+        .map((x) => {
+          const low = byKey.get(spans.get(x.key) ?? '');
+          return low === undefined ? x : { ...x, low };
+        });
     }
   }
 }

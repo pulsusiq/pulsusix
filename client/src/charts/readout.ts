@@ -377,6 +377,8 @@ export interface HoveredValues {
   readonly label: string;
   readonly time: string;
   readonly values: ReadonlyMap<string, number>;
+  /** The lower ends of areas (`HoverRow.low`), by the same keys. */
+  readonly lows?: ReadonlyMap<string, number>;
 }
 
 /** The legend's hovered values for a time hover; null for none (the legend shows Last). */
@@ -387,6 +389,7 @@ export function hoveredValues(h: HoverEvent | null, tz: string): HoveredValues |
     label: t('explore.table.lastAt', { time }),
     time,
     values: new Map(h.rows.map((r) => [r.key, r.value])),
+    lows: new Map(h.rows.flatMap((r) => (r.low === undefined ? [] : [[r.key, r.low]]))),
   };
 }
 

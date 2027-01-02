@@ -79,7 +79,8 @@ it('cuts at once, and asks for nothing', async () => {
   await choose('Range');
   expect(menu()).toHaveAccessibleName('Series shown in Pods: Range of 30');
   await waitFor(() => {
-    expect(drawn(t)).toBe(3);
+    // With both ends of its middle.
+    expect(drawn(t)).toBe(5);
   });
   expect(reqs(t)).toHaveLength(asked);
 });

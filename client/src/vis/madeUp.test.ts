@@ -1,4 +1,6 @@
 /** `unit:made-up`: series worked out of others (T07-044): what some add up to, the range of all, and how a range is drawn. */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { SeriesFrame } from '../data/frames';
 import type { VisSpec } from '../engine/api';
@@ -6,6 +8,7 @@ import {
   drawnOrder,
   isMadeUp,
   isSide,
+  MIDDLE_FROM,
   OTHER_KEY,
   otherKey,
   otherOf,
@@ -14,6 +17,7 @@ import {
   rangeStyles,
   sideKey,
   SIDES,
+  withoutMiddle,
 } from './madeUp';
 import { AUTO_STYLE, drawnOf, swatchShapes } from './style';
 
@@ -63,15 +67,72 @@ describe('unit:made-up', () => {
   it('keys are keys of series, each of its own, and told from a source’s', () => {
     const sides = [0, 1, 9].flatMap((i) => SIDES.map((side) => sideKey(side, i)));
     const keys = [OTHER_KEY, otherKey(1), ...sides];
-    expect(new Set(keys).size).toBe(11);
+    expect(new Set(keys).size).toBe(17);
     expect(keys.filter(isSide)).toEqual(sides);
     expect(otherKey(0)).toBe(OTHER_KEY);
     expect(keys.every((k) => /^[0-9a-f]{16}$/.test(k) && isMadeUp(k))).toBe(true);
     expect(isMadeUp('fffffffffff0000a')).toBe(false);
   });
 
-  it('fills the band from the lowest, draws the average last, and adds nothing up', () => {
+  it('of ten and more has the middle 80 %, with the numbers that the server and PromQL have', () => {
+    const number = (p: string | null): number => (p === null || p === 'NaN' ? NaN : Number(p));
+    const c = JSON.parse(
+      readFileSync(join(__dirname, '../../../wire/fixtures/top/middle.json'), 'utf8'),
+    ) as Record<'p90' | 'p10', (string | null)[]> & { readonly series: (string | null)[][] };
+    const at = (c.series[0] ?? []).map((_, k) => k);
+    // Each has the times at which it has a point, as an answer does.
+    const all = c.series.map((points, i) => {
+      const there = at.filter((k) => points[k] !== null);
+      return s(
+        String(i),
+        there,
+        there.map((k) => number(points[k] ?? null)),
+      );
+    });
+    const range = rangeOf(all, 0, 'B');
+    expect(range.map((x) => x.key)).toEqual(SIDES.map((side) => sideKey(side)));
+    const [, , , high, low] = range;
+    // Where no series has a point there is none of these either.
+    const by = (x: SeriesFrame | undefined) =>
+      at.map((k) => x?.values[x.timestamps.indexOf(k)] ?? NaN);
+    expect(by(high)).toEqual(c.p90.map(number));
+    expect(by(low)).toEqual(c.p10.map(number));
+    expect(high?.span).toEqual({ low: low?.key, name: 'B · Middle 80 %' });
+    expect(rangeOf(all.slice(0, MIDDLE_FROM - 1))).toHaveLength(3);
+    expect(withoutMiddle(range)).toEqual(range.slice(0, 3));
+  });
+
+  it('draws the middle darker, over the whole and under the average, and it is one filled square', () => {
     const keys = SIDES.map((side) => sideKey(side));
+    const spec: VisSpec = {
+      kind: 'line',
+      title: '',
+      unit: { kind: 'none' },
+      seriesStyle: rangeStyles(AUTO_STYLE, keys, { colour: 0 }),
+    };
+    const ten = Array.from({ length: 11 }, (_, i) => s(String(i), [0, 1], [i, 10 * i]));
+    const series = drawnOrder(rangeOf(ten), [keys]);
+    const drawn = drawnOf(series, spec);
+    expect(drawn.series.map((x) => [...x.values])).toEqual([
+      [0, 0],
+      [10, 100],
+      [1, 10],
+      [9, 90],
+      [5, 50],
+    ]);
+    expect(drawn.bases.map((b) => (b === null ? null : [...b]))).toEqual([
+      null,
+      [0, 0],
+      null,
+      [1, 10],
+      null,
+    ]);
+    const shape = swatchShapes(spec, keys);
+    expect(keys.slice(0, 4).map((k) => shape?.(k))).toEqual(['edge', 'middle', 'edge', 'square']);
+  });
+
+  it('fills the band from the lowest, draws the average last, and adds nothing up', () => {
+    const keys = SIDES.slice(0, 3).map((side) => sideKey(side));
     const spec: VisSpec = {
       kind: 'line',
       title: '',

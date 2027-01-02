@@ -76,17 +76,15 @@ it('begins with 50 of many; fewer come at once, more are asked for, and a line k
   expect(p.shown()).toBe('all');
 });
 
-it('a range is asked for as one, and the table has its three lines', async () => {
+it('a range is asked for as one, and the table has its three lines and its middle', async () => {
   const p = await open(url('stub_wide', '&shown=range'));
   await menu('Range of 412');
   expect(p.asked.at(-1)?.top).toMatchObject({ rest: 'range', buckets: false });
   expect(await screen.findByRole('heading', { name: '412 series' })).toBeVisible();
   await waitFor(() => {
-    expect(rows().map((r) => /Highest|Average|Lowest/.exec(r.textContent)?.[0])).toEqual([
-      'Highest',
-      'Average',
-      'Lowest',
-    ]);
+    expect(
+      rows().map((r) => /Highest|Average|Lowest|Middle 80 %.* – /.exec(r.textContent)?.[0]),
+    ).toEqual(['Highest', expect.stringContaining('Middle 80 %'), 'Average', 'Lowest']);
   });
   expect(screen.getByRole('button', { name: 'Average of all' })).toBeVisible();
 });

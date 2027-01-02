@@ -22,7 +22,8 @@ const names = (p: Locator): Promise<string[]> =>
     .locator('[data-panel-legend] tr')
     .evaluateAll((rs) =>
       rs.flatMap(
-        (r) => /pod-\d+|Other \(\d+\)|Highest|Average|Lowest/.exec(r.textContent)?.[0] ?? [],
+        (r) =>
+          /pod-\d+|Other \(\d+\)|Highest|Average|Lowest|Middle 80 %/.exec(r.textContent)?.[0] ?? [],
       ),
     );
 
@@ -110,7 +111,7 @@ test.describe('e2e:series-shown on a board (fake)', () => {
     await expect.poll(() => names(bars)).toEqual([...PODS.slice(10), 'Other (10)']);
     await expect
       .poll(() => names(panel(page, 'Range at first')))
-      .toEqual(['Highest', 'Average', 'Lowest']);
+      .toEqual(['Highest', 'Average', 'Lowest', 'Middle 80 %']);
     expect(asked).toEqual(before);
     // For oneself: neither the board nor the next visit has it.
     const saved = (await (await request.get(`${BOARDS_API}/${uid ?? ''}`)).json()) as {
@@ -141,7 +142,9 @@ test.describe('e2e:series-shown on a board (fake)', () => {
       'Highest',
       'Average',
       'Lowest',
+      'Middle 80 %',
     ]);
+    await expect(card.locator('[data-row] [data-value]').last()).toHaveText(/\d – \d/);
   });
 
   test('e2e:series-shown: a part for up and one for down, and a title that is read in a narrow panel', async ({

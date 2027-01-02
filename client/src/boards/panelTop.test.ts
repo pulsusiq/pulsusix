@@ -100,19 +100,29 @@ describe('unit:panel-shown', () => {
     expect(top.of).toMatchObject({ n: 30, drawn: 20, each: true });
     expect(names(top.view).slice(0, 2)).toEqual(['p6', 'p7']);
     const { view } = of({ kind: 'line' }, 'range', by);
-    expect(legendRows(view.result, null, view.spec).map((x) => [x.name, x.mean])).toEqual([
-      ['A · Highest', 15],
-      ['A · Average', 8],
-      ['A · Lowest', 1],
-      ['B · Highest', 30],
-      ['B · Average', 23],
-      ['B · Lowest', 16],
+    expect(
+      legendRows(view.result, null, view.spec).map((x) => [x.name, x.mean, x.low?.mean]),
+    ).toEqual([
+      ['A · Highest', 15, undefined],
+      ['A · Average', 8, undefined],
+      ['A · Lowest', 1, undefined],
+      ['A · Middle 80 %', expect.closeTo(13.6, 9), expect.closeTo(2.4, 9)],
+      ['B · Highest', 30, undefined],
+      ['B · Average', 23, undefined],
+      ['B · Lowest', 16, undefined],
+      ['B · Middle 80 %', expect.closeTo(28.6, 9), expect.closeTo(17.4, 9)],
     ]);
   });
 
-  it('a range is three lines in one colour with the card of all three', () => {
+  it('a range is three lines and the area of its middle, in one colour, with the card of them all', () => {
     const { view, of: said } = of({ kind: 'line' }, 'range');
-    expect(names(view)).toEqual(['Lowest', 'Highest', 'Average']);
+    expect(names(view)).toEqual([
+      'Lowest',
+      'Highest',
+      '10th percentile',
+      '90th percentile',
+      'Average',
+    ]);
     expect(said).toMatchObject({ n: 30 });
     expect(view.spec).toMatchObject({ tooltip: { mode: 'all', of: '30 series' } });
     expect(new Set(legendRows(view.result, null, view.spec).map((x) => x.colourIndex)).size).toBe(
@@ -133,11 +143,11 @@ describe('unit:panel-shown', () => {
     } as const satisfies Vis;
     const { view } = of(vis, 'range');
     const spec = view.spec.kind === 'line' ? view.spec : null;
-    expect(legendRows(view.result, null, view.spec).map((x) => x.name)).toEqual(
-      ['left', 'right']
-        .flatMap((a) => ['Highest', 'Average', 'Lowest'].map((side) => `${a} axis · ${side}`))
-        .sort((a, b) => Number(b.startsWith('right')) - Number(a.startsWith('right'))),
-    );
+    // On the right there is one alone, which has no middle.
+    expect(legendRows(view.result, null, view.spec).map((x) => x.name)).toEqual([
+      ...['Highest', 'Average', 'Lowest'].map((side) => `right axis · ${side}`),
+      ...['Highest', 'Average', 'Lowest', 'Middle 80 %'].map((side) => `left axis · ${side}`),
+    ]);
     expect(Object.values(spec?.seriesStyle ?? {}).filter((x) => x.axis === 'right')).toHaveLength(
       3,
     );
@@ -329,23 +339,32 @@ describe('unit:panel-shown, of charts whose lines are drawn in several ways', ()
     const { view } = show(line([mirrored]), 'range', both, two);
     if (view.data.kind !== 'series') throw new Error('no lines');
     const out = drawnOf(view.data.series, view.spec).series;
+    const near = (v: number): unknown => expect.closeTo(v, 9);
     expect(Object.fromEntries(out.map((s) => [s.name, s.values[0]]))).toEqual(
       two
         ? {
             'A · Lowest': 1,
             'A · Highest': 30,
             'A · Average': 15.5,
+            'A · 90th percentile': near(27.1),
+            'A · 10th percentile': near(3.9),
             'B · Lowest': -10,
             'B · Highest': -300,
             'B · Average': -155,
+            'B · 90th percentile': near(-271),
+            'B · 10th percentile': near(-39),
           }
         : {
             Lowest: 1,
             Highest: 30,
             Average: 15.5,
+            '90th percentile': near(27.1),
+            '10th percentile': near(3.9),
             'mirrored · Lowest': -10,
             'mirrored · Highest': -300,
             'mirrored · Average': -155,
+            'mirrored · 90th percentile': near(-271),
+            'mirrored · 10th percentile': near(-39),
           },
     );
   });

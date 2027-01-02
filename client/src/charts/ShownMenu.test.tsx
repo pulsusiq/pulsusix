@@ -52,7 +52,9 @@ describe('unit:shown-menu', () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<ShownMenu value="top50" chosen="range" n={412} drawn={50} onChange={onChange} />);
-    await user.click(screen.getByRole('button', { name: 'Series shown: Top 50 of 412 by average' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Series shown: Top 50 of 412 by average' }),
+    );
     expect(await screen.findByRole('menuitemradio', { name: 'Range' })).toHaveAttribute(
       'aria-checked',
       'true',

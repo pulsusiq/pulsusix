@@ -16,7 +16,10 @@ import { Popover } from '../kit/Popover';
 import styles from './ShownMenu.module.css';
 
 export interface ShownMenuProps {
+  /** What shows. */
   readonly value: Shown;
+  /** What was chosen, where that isn't what shows yet: the menu has it. */
+  readonly chosen?: Shown;
   /** How many series there are. */
   readonly n: number;
   /** How many of them are drawn. */
@@ -26,7 +29,7 @@ export interface ShownMenuProps {
   /** The source doesn't give all: there are at least `n`. */
   readonly atLeast?: boolean;
   /** What the highest are the highest by; absent: their average. */
-  readonly by?: RankStat | 'value';
+  readonly by?: RankStat | 'value' | 'moment';
   /** The kinds of choice that the chart has. */
   readonly choices?: readonly Shown[];
   /** The panel that it is about, where there are others. */
@@ -52,10 +55,12 @@ export function shownNumber(p: Pick<ShownMenuProps, 'n' | 'drawn' | 'atLeast'>):
   return p.n <= p.drawn ? tp('shown.many') : tp('shown.atLeast', { n: all });
 }
 
-type Said = Omit<ShownMenuProps, 'onChange' | 'title' | 'choices' | 'note' | 'ranks'>;
+type Said = Omit<ShownMenuProps, 'onChange' | 'chosen' | 'title' | 'choices' | 'note' | 'ranks'>;
 
 /** "Top 50 of 412" and "by average"; "All 30", "500 of 1,200", "Range of 412" and nothing more. */
 export function shownWords(p: Said): readonly [what: string, by: string] {
+  // There is no answer, and so nothing to count.
+  if (p.n === 0 && p.atLeast !== true) return [tp(`shown.item.${p.value}`), ''];
   const n = shownNumber(p);
   if (p.value === 'range') return [tp('shown.range', { n }), ''];
   const most = mostOf(p.value);
@@ -79,12 +84,13 @@ export function ShownMenu(p: ShownMenuProps): JSX.Element {
     p.title === undefined
       ? tp('shown.name', { words })
       : tp('shown.name.of', { words, title: p.title });
+  const chosen = p.chosen ?? p.value;
   const choice = {
     selectionMode: 'single',
-    selectedKeys: [p.value],
+    selectedKeys: [chosen],
     onSelectionChange: (keys: Selection) => {
       const v = SHOWN.find((x) => keys !== 'all' && keys.has(x));
-      if (v !== undefined && v !== p.value) p.onChange(v);
+      if (v !== undefined && v !== chosen) p.onChange(v);
     },
   } as const;
   const items = (p.choices ?? SHOWN).map((v) => (

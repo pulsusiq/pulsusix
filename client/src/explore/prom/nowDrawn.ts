@@ -34,6 +34,8 @@ export interface QueryNow {
   readonly shown: RunOutcome | null;
   /** `shown` is an answer to this text and rate, if maybe of another time: its unit is that of the query. */
   readonly isOwn: boolean;
+  /** `shown` has as many series as are chosen now, or their range (`ExploreRun.isChosen`). */
+  readonly isChosen: boolean;
   /** Of `shown`; null: there is none. */
   readonly units: PanelUnits | null;
 }
@@ -84,14 +86,16 @@ export function queriesNow(
       state === 'blank' ||
       state === 'hidden' ||
       // Among others the lines of another question go once its own has failed.
-      (isSeveral && state === 'failed' && !isOwn);
+      (isSeveral && state === 'failed' && !(isOwn && run.isChosen));
     const shown = isGone ? null : run.shown;
     const units =
       shown === null
         ? null
         : drawnUnits(reading(shown.text), saidUnit, 'line', shown.planned.rateApplied);
     const { letter, text, raw } = q;
-    return [{ at, letter, text, rate: !raw, state, shown, isOwn: isOwn && !isGone, units }];
+    const rate = !raw;
+    const { isChosen } = run;
+    return [{ at, letter, text, rate, state, shown, isOwn: isOwn && !isGone, isChosen, units }];
   });
 }
 

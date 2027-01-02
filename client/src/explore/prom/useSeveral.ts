@@ -156,6 +156,7 @@ export function useWhole(
       current: live.length > 0 && live.every((r) => r.current || r.error !== null),
       settled: live.length > 0 && live.every((r) => r.settled || r.error !== null),
       answers: live.length > 0 && live.every((r) => r.answers || r.error !== null),
+      isChosen: withLines.every((r) => r.isChosen),
       rerun,
       stop,
       stopped: isStopped,

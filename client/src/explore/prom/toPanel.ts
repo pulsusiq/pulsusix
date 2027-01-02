@@ -7,7 +7,7 @@ import type { LabelFilter } from '../../api/types';
 import type { NewPanel } from '../../boards/addPanel';
 import { MAX_PANEL_QUERIES, QUERY_REFS, type QueryRef } from '../../boards/panelQueries';
 import { FIELD_KIND_PROPS } from '../../boards/fields';
-import { mayRank, rankedKind, type RankBy } from '../../boards/rank';
+import { mayRank, rankedKind, topBy, type RankBy } from '../../boards/rank';
 import { choicesOf, shownOnPage, type Shown } from '../../boards/shown';
 import { canonicalJson } from '../../boards/spec';
 import type { PromReading, Selector } from '../../editor/lang/promql/read';
@@ -56,7 +56,7 @@ export function whyNoPanel(now: DrawnNow): {
   if (out !== undefined) return { why: 'reading', letter: out.letter };
   const stopped = all.find((q) => q.state === 'stopped');
   if (stopped !== undefined) return { why: 'stopped', letter: stopped.letter };
-  const failed = all.find((q) => !q.isOwn);
+  const failed = all.find((q) => !q.isOwn || !q.isChosen);
   return failed === undefined ? null : { why: 'failed', letter: failed.letter };
 }
 
@@ -114,16 +114,26 @@ function withTop(text: string, k: number, isRated: boolean): string {
   return `topk(${String(k)}, ${rated}${rated.includes('#') ? '\n' : ''})`;
 }
 
+/** Whether all series show: nothing is left out on purpose, so no top is written into a text. */
+export const showsAll = (p: Pick<PageNow, 'vis' | 'shown'>): boolean =>
+  shownOnPage(p.vis, p.shown) === 'all';
+
 /**
  * How many series a panel shows as the page does, out of all that its queries give (VIZ-153); undefined: all, or the kind has
- * no such choice, or a source doesn't give all series and chooses itself (`withTop`).
+ * no such choice, or the panel would choose others: a source doesn't give all series and chooses itself, or the page ranks them by
+ * something else than the panel does (`withTop`).
  */
 export function shownOnPanel(now: DrawnNow, p: Pick<PageNow, 'vis' | 'shown'>): Shown | undefined {
-  if (!choicesOf(now.kind ?? p.vis).includes('top10')) return undefined;
-  const cuts = forPanel(now).flatMap((q) => cutOf(q) ?? []);
+  const kind = now.kind ?? p.vis;
+  if (!choicesOf(kind).includes('top10')) return undefined;
+  const all = forPanel(now);
+  const cuts = all.flatMap((q) => cutOf(q) ?? []);
   const shown = shownOnPage(p.vis, p.shown);
   if (shown === 'all' || (p.shown === undefined && cuts.length === 0)) return undefined;
-  return shown !== 'range' && cuts.some((c) => c.partial) ? undefined : shown;
+  if (shown === 'range') return shown;
+  const own = topBy(kind, undefined);
+  const isOther = all.some((q) => keepsCut(q.text) && (cutOf(q)?.by ?? own) !== own);
+  return isOther || cuts.some((c) => c.partial) ? undefined : shown;
 }
 
 /** Whether a panel can have the cut of a query's answer in its text. */
@@ -169,7 +179,7 @@ function queryOn(p: PageNow, q: DrawnQuery, kind: VisParam, isShown: boolean) {
   const filtered = withFilters(q.text, p.filters);
   if (filtered === null) return null;
   const answer = q.shown;
-  const top = keepsCut(q.text) && !isShown ? cutOf(q) : undefined;
+  const top = keepsCut(q.text) && !isShown && !showsAll(p) ? cutOf(q) : undefined;
   const isRated = answer?.planned.rateApplied === true;
   const text =
     top !== undefined

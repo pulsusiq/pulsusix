@@ -650,7 +650,7 @@ The comparison leaves out moments without a number (0/0 while nothing comes in),
 | `rest: "sum"` or `"range"` | what else is given of the series that are left out ([below](#what-is-left-out)). Not with `keep` |
 | `keep: [key, …]` | these series instead of the highest, as the lines of a day before are read beside those of now. `planned.top` is absent then, unless `partial` |
 
-A histogram that is sent as its rate (`sum by (le)`) is never cut: it is one picture of all its buckets. Positions of errors stay those of the raw text. The log line `promql_top_at_source` counts the second reads. Tests: `unit:top-select`, `unit:top-texts`, `itest:top`, `itest:top-many`.
+A histogram that is sent as its rate (`sum by (le)`) is never cut, unless its range is asked for: it is one picture of all its buckets. Positions of errors stay those of the raw text. The log line `promql_top_at_source` counts the second reads. Tests: `unit:top-select`, `unit:top-texts`, `itest:top`, `itest:top-many`.
 
 #### What is left out
 

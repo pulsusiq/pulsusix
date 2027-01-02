@@ -235,7 +235,8 @@ func (c topCut) chosen(p promplan.Planned, sel func(promplan.Stream, promplan.To
 		return nil, 0, err
 	}
 	top := c.top
-	top.Buckets = false
+	// What is left out of a choice isn't all that the others are.
+	top.Buckets, top.Rest = false, promplan.RestNone
 	return sel(s, top)
 }
 

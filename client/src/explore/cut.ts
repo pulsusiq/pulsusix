@@ -6,6 +6,8 @@
 import { isApiError, type TopRequest } from '../api/types';
 import { mayRank } from '../boards/rank';
 import type { PlannedQuery, RankStat } from '../data/decode';
+import type { SeriesFrame } from '../data/frames';
+import { MAX_SERIES } from '../engine/canvas2d/limits';
 import { isHistogram } from '../vis/histogram';
 import { ranked } from '../vis/highest';
 import { otherNamed, otherOf, rangeNamed, rangeOf } from '../vis/madeUp';
@@ -45,6 +47,7 @@ export function manyInError(e: unknown): Many | undefined {
   return typeof series === 'number' ? { series } : undefined;
 }
 
+/** What is asked of an answer with many series: the page's choice, and what each answer keeps as the one that it was read for. */
 export interface Cut {
   /** The most series of an answer; null: it isn't cut. */
   readonly most: number | null;
@@ -53,21 +56,40 @@ export interface Cut {
   readonly buckets: boolean;
   /** The highest, the average and the lowest of all series at each time, in place of any of them (T07-044). */
   readonly range?: boolean;
+  /** How a top of the text itself is ranked over the range; null or absent: it is chosen at each moment. */
+  readonly rank?: RankStat | null;
 }
 
-/** Whether a cut answer has all that a smaller cut would: those of one choice over the range, by the same statistic. */
-export const canNarrow = (
-  { text, planned: { top } }: RunOutcome,
-  { most, by, range = false }: Cut,
-): boolean =>
-  most !== null &&
-  !range &&
-  top !== undefined &&
-  top.rest !== 'range' &&
-  top.by === by &&
-  top.k >= most &&
-  !(top.partial && top.asOfMs === undefined) &&
-  !mayRank(text);
+const isSame = (a: Cut, b: Cut): boolean =>
+  a.most === b.most &&
+  a.by === b.by &&
+  a.buckets === b.buckets &&
+  (a.range ?? false) === (b.range ?? false) &&
+  (a.rank ?? null) === (b.rank ?? null);
+
+/**
+ * Whether `o` has all that `cut` shows, so that nothing is to be read for it: it was read for just that; or it is whole; or it
+ * has more of the same highest. A top of the text is cut by the server alone: it knows its end and its groups.
+ */
+export function holds(o: RunOutcome, cut: Cut): boolean {
+  const { text, result: r, readFor } = o;
+  const { top, histogram } = o.planned;
+  if (readFor !== undefined && isSame(readFor, cut)) return true;
+  const isOwn = mayRank(text);
+  if (isOwn && (readFor?.rank ?? null) !== (cut.rank ?? null)) return false;
+  const { most, by, buckets, range = false } = cut;
+  if (top === undefined)
+    return most === null || range || !isOwn || r.kind !== 'series' || r.series.length <= most;
+  if (most === null) return false;
+  if (range || top.rest === 'range') return range && top.rest === 'range';
+  return (
+    !isOwn &&
+    top.by === by &&
+    top.k >= most &&
+    !(top.partial && top.asOfMs === undefined) &&
+    !(buckets && histogram)
+  );
+}
 
 /** What the server worked out of the series that it left out, told apart from those that there are, and with its name. */
 export function restApart(o: RunOutcome): RunOutcome {
@@ -85,12 +107,32 @@ export function restApart(o: RunOutcome): RunOutcome {
   };
 }
 
-/** `o` with its highest series, as the server would have cut it, or their range; the same one when nothing is to be cut. */
+/** `o` with `kept` of its series alone, the `k` highest by `by`, and what all others add up to. */
+function keepOnly(o: RunOutcome, kept: ReadonlySet<SeriesFrame>, k: number, by: RankStat) {
+  const { result: r, planned } = o;
+  if (r.kind !== 'series') return o;
+  const was = planned.top;
+  const n = was?.series ?? r.series.length;
+  const left = r.series.filter((s) => !kept.has(s));
+  // Of a source that doesn't give all, or of a server that said nothing of the others, nobody knows the sum.
+  const other =
+    was === undefined || o.other !== undefined
+      ? { other: otherOf([...left, ...(o.other === undefined ? [] : [o.other])], n - k) }
+      : {};
+  return {
+    ...o,
+    ...other,
+    planned: { ...planned, top: { by, series: n, partial: false, ...was, k } },
+    result: { ...r, series: r.series.filter((s) => kept.has(s)) },
+  };
+}
+
+/** `o` with its highest series, as the server would have cut it, or their range; the same one when nothing is to be cut, or `o` hasn't got it (`holds`). */
 export function cutHeld(o: RunOutcome, cut: Cut): RunOutcome {
   const { most, by, buckets, range = false } = cut;
   const { result: r, planned } = o;
   const was = planned.top;
-  if (most === null || r.kind !== 'series') return o;
+  if (most === null || r.kind !== 'series' || !holds(o, cut)) return o;
   const all = r.series.length;
   if (range) {
     // An answer without series is "No data", and so is its range.
@@ -102,27 +144,34 @@ export function cutHeld(o: RunOutcome, cut: Cut): RunOutcome {
       result: { ...r, series: rangeOf(r.series) },
     };
   }
-  if (all <= most || (was !== undefined && !canNarrow(o, cut))) return o;
   // A top that is chosen for each moment has more in all, and an average over moments at which one wasn't there means nothing.
-  if (mayRank(o.text) || (buckets && planned.histogram && isHistogram(r.series))) return o;
-  const kept = new Set(
-    ranked(r.series, by)
-      .slice(0, most)
-      .map((x) => x.s),
-  );
-  const left = r.series.filter((s) => !kept.has(s));
-  const n = was?.series ?? all;
-  // Of a source that doesn't give all, or of a server that said nothing of the others, nobody knows the sum.
-  const other =
-    was === undefined || o.other !== undefined
-      ? { other: otherOf([...left, ...(o.other === undefined ? [] : [o.other])], n - most) }
-      : {};
-  return {
-    ...o,
-    ...other,
-    planned: { ...planned, top: { by, series: n, partial: false, ...was, k: most } },
-    result: { ...r, series: r.series.filter((s) => kept.has(s)) },
-  };
+  const isEach = mayRank(o.text) || (was?.partial === true && was.asOfMs === undefined);
+  if (all <= most || isEach) return o;
+  if (buckets && planned.histogram && isHistogram(r.series)) return o;
+  const best = ranked(r.series, by).slice(0, most);
+  return keepOnly(o, new Set(best.map((x) => x.s)), most, by);
+}
+
+const withRooms = new WeakMap<RunOutcome, RunOutcome>();
+
+/**
+ * `o` for a chart that has what was left out as one more part (`withOther`) and draws so many series at the most: where there is no
+ * room for that one, one series more is left out.
+ */
+export function withRoom(o: RunOutcome): RunOutcome {
+  const { result: r, planned, other } = o;
+  const { top } = planned;
+  if (other === undefined || top === undefined || r.kind !== 'series') return o;
+  if (r.series.length < MAX_SERIES) return o;
+  let out = withRooms.get(o);
+  if (out === undefined) {
+    const isLowest = planned.rank?.applied === true && planned.rank.op === 'bottomk';
+    const order = ranked(r.series, top.by).map((x) => x.s);
+    const best = (isLowest ? order.reverse() : order).slice(0, MAX_SERIES - 1);
+    out = keepOnly(o, new Set(best), best.length, top.by);
+    withRooms.set(o, out);
+  }
+  return out;
 }
 
 const withOthers = new WeakMap<RunOutcome, RunOutcome>();

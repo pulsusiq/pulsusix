@@ -23,7 +23,7 @@ import { framePlan, type FramePlan } from '../../vis/framePlan';
 import { settleColours } from '../../vis/settleColours';
 import type { PanelUnits } from '../../vis/units';
 import { shownNumber } from '../../charts/ShownMenu';
-import { SIDES, sideKey } from '../../vis/madeUp';
+import { isMadeUp, isSide, SIDES, sideKey } from '../../vis/madeUp';
 import { tp } from '../../boards/t';
 import { withOther } from '../cut';
 import { seriesCounts } from '../statusText';
@@ -91,6 +91,8 @@ export interface Drawing {
   readonly missing: (ReturnType<typeof coverageOf> & { readonly all: number }) | null;
 }
 
+/** It is no series, and no side of a range, which is the value of one. */
+const isSum = (key: string): boolean => isMadeUp(key) && !isSide(key);
 const NO_UNIT: Unit = { kind: 'none' };
 const axisUnit = (spec: VisSpec, all: Unit): Unit => (spec.kind === 'line' ? spec.unit : all);
 
@@ -261,10 +263,17 @@ export function useDrawing(p: DrawingInput): Drawing {
   }, [ago, earlier.settled, earlier.read, present, merged]);
   const formats = drawing?.formats ?? null;
   const highest = useMemo(() => {
-    if (merged === null) return shown === null ? null : highestLast(seriesOf(shown.result));
+    // What the others add up to is no series that an alert could be about.
+    if (merged === null)
+      return shown === null
+        ? null
+        : highestLast(seriesOf(shown.result).filter((s) => !isSum(s.key)));
     const left = new Set(now.queries.flatMap((q) => (q.side === 'left' ? [q.at] : [])));
     return highestLast(
-      merged.result.series.filter((s) => left.has(merged.lines.get(s.key)?.at ?? -1)),
+      merged.result.series.filter((s) => {
+        const from = merged.lines.get(s.key);
+        return from !== undefined && left.has(from.at) && !isSum(from.raw);
+      }),
     );
   }, [merged, shown, now]);
   return {

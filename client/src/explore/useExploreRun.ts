@@ -35,7 +35,17 @@ import { asOf, fromInstant, fromRange, type ExploreResult, type VisParam } from 
 import type { FramePlan } from '../vis/framePlan';
 import { rangeNamed, rangeOf } from '../vis/madeUp';
 import { overQueryLimit } from './querySize';
-import { canNarrow, cutHeld, manyInError, manyOf, MOST_HELD, restApart, type Many } from './cut';
+import {
+  cutHeld,
+  holds,
+  manyInError,
+  manyOf,
+  MOST_HELD,
+  restApart,
+  withRoom,
+  type Cut,
+  type Many,
+} from './cut';
 
 /** The frame plan of a string result, whatever the vis. */
 export const STRING_PLAN: FramePlan = { spec: null, data: null, notice: 'string' };
@@ -49,6 +59,8 @@ export interface RunOutcome {
   /** What the server planned and sent. */
   readonly planned: PlannedQuery;
   readonly result: ExploreResult;
+  /** The choice that it was read for (`holds`); absent: nothing was chosen. */
+  readonly readFor?: Cut;
   /** What the series left out add up to (T07-044); absent: none are, or nobody knows. */
   readonly other?: SeriesFrame;
   /** Through the range store (#304 Part B §2): the scope epoch it was assembled under. */
@@ -81,6 +93,11 @@ export interface ExploreRun {
   readonly settled: boolean;
   /** `shown` is an answer to the question asked now, if maybe an older one (`data/answered.ts`), also when a refresh has failed. */
   readonly answers: boolean;
+  /**
+   * `shown` has what is chosen now: how many series, by what, or their range. False: another choice shows still, or nothing.
+   * Whatever is said of `shown` is said by its own plan then, not by the choice.
+   */
+  readonly isChosen: boolean;
   /** Aborts the key's request in flight, its first fetch included, then fetches again. */
   readonly rerun: () => void;
   /** Ends the read in flight; nothing is read then until `rerun`, a refresh or another question. */
@@ -207,6 +224,9 @@ function isAbort(e: unknown): boolean {
   return e instanceof DOMException && e.name === 'AbortError';
 }
 
+/** What took the source longer isn't read once more behind its answer, only to have its parts at hand for a pan. */
+const QUICK_MS = 3_000;
+
 /** The most that is read of another time beside an answer: no more are told apart. */
 const MOST_BESIDE = 1000;
 
@@ -276,6 +296,10 @@ export function useExploreRun(a: RunInput): ExploreRun {
   const by = topBy(vis, a.rankBy);
   const isRange = a.asRange === true && most !== null;
   const buckets = vis === 'auto' && a.lines !== true && !isRange;
+  const choice = useMemo(
+    (): Cut => ({ most, by, buckets, range: isRange, rank }),
+    [most, by, buckets, isRange, rank],
+  );
   const planned = useMemo(
     () =>
       store.enabled &&
@@ -337,11 +361,17 @@ export function useExploreRun(a: RunInput): ExploreRun {
       ? mine.outcome.planned.top === undefined
       : planned !== null && !bypassed && store.peek(planned)?.stale.length === 0;
   // Its first answer came in one request: the store reads its parts behind it, and then what lies beside them.
-  const isAnswered = most !== null && mine?.run === askedRun && mine.outcome.scope === undefined;
+  const isAnswered =
+    most !== null &&
+    mine?.run === askedRun &&
+    mine.outcome.scope === undefined &&
+    mine.outcome.durationMs <= QUICK_MS;
+  // Whether what there is has what is chosen now; the store gives all, which isn't always enough to choose from here.
+  const isHeld = mine === null || holds(mine.outcome, choice);
   const view = useMemo(() => {
-    if (planned === null || bypassed || (most !== null && !isWhole)) return null;
+    if (planned === null || bypassed || (most !== null && !(isWhole && isHeld))) return null;
     return isAnswered ? { ...planned, answered: true } : planned;
-  }, [planned, bypassed, most, isWhole, isAnswered]);
+  }, [planned, bypassed, most, isWhole, isHeld, isAnswered]);
   // What a source that doesn't give all series said is repeated while the same range moves on, and no longer.
   const [told, setTold] = useState<(Known & { readonly many: Many }) | null>(null);
   const isNow = (k: Known | null): boolean =>
@@ -399,6 +429,7 @@ export function useExploreRun(a: RunInput): ExploreRun {
   const fromAssembly = (a: Assembled, v: RangeView, durationMs: number): RunOutcome => ({
     text: q,
     planned: a.visible.planned,
+    readFor: choice,
     result: asOf(fromRange(a.visible), toMs, toNow),
     durationMs,
     scope: v.id.scope,
@@ -414,12 +445,8 @@ export function useExploreRun(a: RunInput): ExploreRun {
     initialData: () => {
       const held = view === null ? null : store.peek(view);
       if (view !== null && held?.stale.length === 0) return fromAssembly(held, view, 0);
-      // Of a whole answer nothing was cut, whatever it is ranked by now or drawn as.
-      if (mine?.run !== askedRun) return undefined;
-      // Nor is anything asked for to show fewer of what there is.
-      return isWhole || canNarrow(mine.outcome, { most, by, buckets, range: isRange })
-        ? mine.outcome
-        : undefined;
+      // Nothing is asked for to show what there is otherwise, or less of it.
+      return mine?.run === askedRun && isHeld ? mine.outcome : undefined;
     },
     placeholderData: (prev: RunOutcome | undefined, prevQuery) =>
       last !== null &&
@@ -435,6 +462,7 @@ export function useExploreRun(a: RunInput): ExploreRun {
         restApart({
           text: q,
           planned,
+          readFor: choice,
           result,
           durationMs: Math.round(performance.now() - t0),
         });
@@ -590,10 +618,12 @@ export function useExploreRun(a: RunInput): ExploreRun {
   // Store-derived data past the lease, or of another scope, is not shown before revalidation.
   const leased = candidate?.scope !== undefined && (!lease || candidate.scope !== scope);
   const answer = leased ? null : candidate;
-  const shown = useMemo(
-    () => (answer === null ? null : cutHeld(answer, { most, by, buckets, range: isRange })),
-    [answer, most, by, buckets, isRange],
-  );
+  const shown = useMemo(() => {
+    if (answer === null) return null;
+    const held = cutHeld(answer, choice);
+    return vis === 'bars' ? withRoom(held) : held;
+  }, [answer, choice, vis]);
+  const isChosen = answer !== null && holds(answer, choice);
   const isFetching = query.isFetching;
   useEffect(() => {
     if (leased && enabled && !isStopped && !isFetching) void refetch();
@@ -602,9 +632,10 @@ export function useExploreRun(a: RunInput): ExploreRun {
   // Not while the store's view is behind (a same-key rerun or refresh before its refetch began).
   const current = isOwn && answer === data && !fetchingNow && !behind && !query.isError;
 
-  const byNow = most === null ? null : by;
-  const question = JSON.stringify([tenant, q, kind, rate, rank, byNow, fJson, range]);
-  const answers = useAnswers(answer, isOwn && answer === data && !query.isError, question);
+  // The choice isn't in it: an answer may have been read for another one and have this too.
+  const question = JSON.stringify([tenant, q, kind, rate, fJson, range]);
+  const isOfQuestion = useAnswers(answer, isOwn && answer === data && !query.isError, question);
+  const answers = isOfQuestion && isChosen;
   const settled = answers && !query.isError && shown?.partial !== true;
 
   // #69 Part 1 §4.5: the range query at a shifted window: in the store's requests when the data on screen
@@ -717,6 +748,7 @@ export function useExploreRun(a: RunInput): ExploreRun {
       current,
       settled,
       answers,
+      isChosen,
       rerun,
       stop,
       stopped,
@@ -733,6 +765,7 @@ export function useExploreRun(a: RunInput): ExploreRun {
       current,
       settled,
       answers,
+      isChosen,
       rerun,
       stop,
       stopped,

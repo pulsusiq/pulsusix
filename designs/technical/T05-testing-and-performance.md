@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Review |
-| **Version** | 1.339-rc · 2027-01-02 |
+| **Version** | 1.341-rc · 2027-01-02 |
 | **Milestone** | M-UI0 (pyramid skeleton, goldens, R1 harness, lab (a)(b), perf gates blocking) → M-UI1 (gallery corpus, replay, lab (c), RUM) → M-UI4 (incident corpus, bug-report replay) |
 | **Related ADRs** | [ADR-0014](../adr/0014-typescript-react-web-client.md), [ADR-0015](../adr/0015-go-bff.md) (both supersede ADR-0001), [ADR-0003](../adr/0003-wgpu-rendering.md), [ADR-0007](../adr/0007-in-house-vis-engine.md), [ADR-0006](../adr/0006-pulsusdb-and-postgres.md), [ADR-0012](../adr/0012-derived-state-in-postgres.md) |
 | **Source draft** | plans/tech/T05-testing-and-performance.md (not tracked) |
@@ -763,6 +763,7 @@ the merge train), nightly (release blocker).
 | `unit:top-rest`, `itest:top-rest` | T07-044: what those left out add up to, also of a top of the text after what is done with it, and not of a part; the highest, the average and the lowest of all at each step, with infinities, moments without a number and steps without a series; a source that doesn't give all series works them out by one query that parses, and its answer is read whatever its order | PR | yes |
 | `unit:made-up`, `unit:panel-shown`, `unit:panel-shown-menu`, `unit:shown-menu`, `unit:shown-field`, `unit:board-spec-shown` | VIZ-153, T27-004: the browser's own sum and range; a panel's ten highest in the colours and the order they had, each query's own, the total of a stack, two axes as two ranges, bars, a pie of too many parts and a table; the menu by keys and its words; choosing asks for nothing, and the panel's own setting is where it begins; board spec v47 in TS and Go | PR | yes |
 | `unit:prom-shown`, `e2e:series-shown` | VIZ-153: on the PromQL page 50 of many at first, fewer at once, more and a range by one read, a line's colour stays; the address, a saved query and a panel of a board keep the choice; on a phone and by keys | PR | yes |
+| `unit:prom-choice` | T07-044: while another number of series or their range is read, or was refused or stopped, the button, the table and a panel are of the answer that shows, the menu has the choice, and it can be stopped; the menu of a range of one series; fewer of a top of the text; the buckets of a histogram after its lines; a limit that isn’t at Other; room for Other among 500 | PR | yes |
 | `unit:logs-open`, `unit:logql-everything` | T09-030, T07-042: the page opens with the lines of everything; texts, words and presses before the query is there wait; the first label takes its place, Clear and the last label lead back; a typed text without a label stays; another range; slow, refused, too many streams; the exact text of each edit |
 | `unit:tracegen` | The made-up traces of `pulsusfake/tracegen`: the same bytes each time; `typical` is the approved story (2.84 s, 66 steps, 8 places, three waits of 589 ms); each other one has the difficulty it is named for; `over` passes 256 MB and 250,000 steps; every service and hall says `made-up-`; a small trace is a block for each resource with children before parents; and `pulsus-fake` answers the routes of traces from them, a label that a step lacks left out, and refuses what isn't made up: other types, scopes, reversed or negative numbers, too many points |
 | `unit:listgen` | The made-up sources of `pulsusfake/listgen` for lists: their sizes (up to a million metrics and 100 million series); every answer to 400 made-up questions is that of a source that holds each series; what each read costs is the cost that was measured, in proportion; which reads are refused, cut, late or silently short; a read goes on at the source when nobody waits for it; our client reads every kind of answer |
@@ -2581,3 +2582,4 @@ Meta-testing:
 | 1.338-rc | 2027-01-02 | §7.1 `unit:value-grab`, `unit:grab-row`, `unit:value-grab-dialog`, `e2e:value-grab` |
 | 1.339-rc | 2027-01-02 | §7.1 `e2e:pointer-at-rest` the card of `single` |
 | 1.340-rc | 2027-01-02 | §7.1 the tests of how many series show (VIZ-153, T07-044) |
+| 1.341-rc | 2027-01-02 | §7.1 `unit:prom-choice` (T07-044) |

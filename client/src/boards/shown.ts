@@ -57,6 +57,10 @@ export const STORED_SHOWN: readonly Shown[] = SHOWN.filter((x) => x !== 'all');
 
 const COUNTS = { top10: 10, top20: 20, top50: 50, top100: 100 } as const;
 
+/** What an answer shows that was cut to its `k` highest, all where none of the choices is that. */
+export const shownAt = (k: number): Shown =>
+  TOPS.find((x) => x !== 'all' && mostOf(x) === k) ?? 'all';
+
 /** How many are kept; null: none are left out for it. */
 export const mostOf = (s: Shown): number | null =>
   s === 'all' || s === 'range' ? null : COUNTS[s];

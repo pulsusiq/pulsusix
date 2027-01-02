@@ -312,6 +312,10 @@ export const promPageMessages = {
     'The query chooses its own top, so a panel shows all lines of it, not only the {k} highest.',
   'save.top.part':
     'The data source doesn’t give all series of the query. On a board they are chosen at each moment, so a panel may show other lines, which come and go.',
+  'save.part':
+    'The data source doesn’t give all series of the query, so a panel shows a part of them.',
+  'save.many':
+    'A panel reads all {n} series each time it is refreshed, also those that it doesn’t show. Fewer, or a sum of them, come faster.',
   'save.reading': 'Query {letter} is still being read.',
   'save.reading.one': 'The query is still being read.',
   'save.stopped': 'Query {letter} was stopped before it had an answer.',

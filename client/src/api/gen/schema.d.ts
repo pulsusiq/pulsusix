@@ -3374,7 +3374,7 @@ export interface components {
             rank_finite: boolean;
             top?: components["schemas"]["PromTop"];
         };
-        /** @description Cuts the answer to its highest series (T07-043), whatever the query is: to the k highest by this statistic of each series over the whole range, or, with keep, to the series with these keys, as an earlier range is read beside one that was cut. A histogram that is sent as its rate is never cut. planned.top in the answer says whether it was. many repeats what it said of a source that doesn't give all series (partial): that source then isn't asked for them again, and with the same as_of it gives the same series. An error of a request that found out has the same in its hint, many: {series}. */
+        /** @description Cuts the answer to its highest series (T07-043), whatever the query is: to the k highest by this statistic of each series over the whole range, or, with keep, to the series with these keys, as an earlier range is read beside one that was cut. A histogram that is sent as its rate is never cut, but its range is given when rest asks for that. planned.top in the answer says whether it was. many repeats what it said of a source that doesn't give all series (partial): that source then isn't asked for them again, and with the same as_of it gives the same series. An error of a request that found out has the same in its hint, many: {series}. */
         PromTop: {
             k: number;
             /** @enum {string} */

@@ -12658,7 +12658,7 @@ type PromRangeRequest struct {
 	TimeoutMs *int   `json:"timeout_ms,omitempty"`
 	To        int64  `json:"to"`
 
-	// Top Cuts the answer to its highest series (T07-043), whatever the query is: to the k highest by this statistic of each series over the whole range, or, with keep, to the series with these keys, as an earlier range is read beside one that was cut. A histogram that is sent as its rate is never cut. planned.top in the answer says whether it was. many repeats what it said of a source that doesn't give all series (partial): that source then isn't asked for them again, and with the same as_of it gives the same series. An error of a request that found out has the same in its hint, many: {series}.
+	// Top Cuts the answer to its highest series (T07-043), whatever the query is: to the k highest by this statistic of each series over the whole range, or, with keep, to the series with these keys, as an earlier range is read beside one that was cut. A histogram that is sent as its rate is never cut, but its range is given when rest asks for that. planned.top in the answer says whether it was. many repeats what it said of a source that doesn't give all series (partial): that source then isn't asked for them again, and with the same as_of it gives the same series. An error of a request that found out has the same in its hint, many: {series}.
 	Top *PromTop `json:"top,omitempty"`
 
 	// Vars Variable values by name (names ^[A-Za-z_][A-Za-z0-9_]{0,63}$). A plain string is written as given (an undefined variable, today's behaviour); VarMulti carries literal picks and VarAll a regex, written only where T07-031 allows. The server substitutes them (ADR-0021).
@@ -12732,7 +12732,7 @@ type PromStartMetrics struct {
 // PromStartMetricsMissing defines model for PromStartMetrics.Missing.
 type PromStartMetricsMissing string
 
-// PromTop Cuts the answer to its highest series (T07-043), whatever the query is: to the k highest by this statistic of each series over the whole range, or, with keep, to the series with these keys, as an earlier range is read beside one that was cut. A histogram that is sent as its rate is never cut. planned.top in the answer says whether it was. many repeats what it said of a source that doesn't give all series (partial): that source then isn't asked for them again, and with the same as_of it gives the same series. An error of a request that found out has the same in its hint, many: {series}.
+// PromTop Cuts the answer to its highest series (T07-043), whatever the query is: to the k highest by this statistic of each series over the whole range, or, with keep, to the series with these keys, as an earlier range is read beside one that was cut. A histogram that is sent as its rate is never cut, but its range is given when rest asks for that. planned.top in the answer says whether it was. many repeats what it said of a source that doesn't give all series (partial): that source then isn't asked for them again, and with the same as_of it gives the same series. An error of a request that found out has the same in its hint, many: {series}.
 type PromTop struct {
 	Buckets *bool     `json:"buckets,omitempty"`
 	By      PromTopBy `json:"by"`

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Review |
-| **Version** | 1.55-rc · 2027-01-02 |
+| **Version** | 1.57-rc · 2027-01-02 |
 | **Milestone** | M-UI1 (metrics, step/level, dedupe, cancel, passes P0–P4, human budgets, expressions) → M-UI2 (all signals, R2/R9 fallbacks, fusion, approach prefetch) → M-UI3 (local placement, R5/R6 fallbacks, Postgres fallback pyramids, level-split) → M-UI4 (virtual sources, BFF joins, agent budgets) → M-UI5 (Board variables, 200 viewports) |
 | **Related ADRs** | [ADR-0015](../adr/0015-go-bff.md), [ADR-0014](../adr/0014-typescript-react-web-client.md) (supersede ADR-0001), [ADR-0005](../adr/0005-arrow-wire-format.md), [ADR-0006](../adr/0006-pulsusdb-and-postgres.md), [ADR-0012](../adr/0012-derived-state-in-postgres.md), [ADR-0013](../adr/0013-metrics-data-scopes.md), [ADR-0021](../adr/0021-query-planning-is-server-side.md), [ADR-0070](../adr/0070-stable-top-k-in-the-bff.md) |
 | **Source draft** | plans/tech/T07-scene-query-planner.md (not tracked) |
@@ -1328,13 +1328,20 @@ last and without labels, what they add up to at each step, so that a stack keeps
 the label `range`: the highest, the average and the lowest of all at each step, of however few series. A step that no series has isn't there; a
 moment without a number counts for nothing beside one.
 
-The sum MUST NOT be given where the source gave only a part of all series. A range then MUST be worked out by the source itself, by one query
+The sum MUST NOT be given where the source gave only a part of all series, or chose them for each moment, also when more of these are left
+out than are drawn. A range then MUST be worked out by the source itself, by one query
 round the text, with the number of series beside it. `planned.top` says which of the two the answer has.
 
 What the browser holds whole it MUST cut in the same way, and ask for nothing: every panel of a board, whose queries ask for no cut; on the
-PromQL page an answer that was whole, and fewer of the same highest. An alert MUST NOT take any of it.
+PromQL page an answer that was whole, and fewer of the same highest. A top that the text has is cut by the server alone, which knows its end.
+An alert MUST NOT take any of it.
 
-Tests: `unit:top-rest`, `itest:top-rest`, `unit:cut`, `unit:made-up`, `unit:panel-shown`, `unit:prom-shown`.
+What is chosen and what an answer was read for are two things. An answer MUST say for which choice it was read, and whatever the page says or
+hands on of its series (the button over the chart, the table, a limit's first value, a panel) MUST be of the answer that shows; only the
+menu has the choice. While they differ the page MUST say so as for another query, with a way to stop, and the menu MUST stay, also without an
+answer. A source MUST NOT be asked for the parts of a range right behind a whole answer that took it more than 3 s.
+
+Tests: `unit:top-rest`, `itest:top-rest`, `unit:cut`, `unit:made-up`, `unit:panel-shown`, `unit:prom-shown`, `unit:prom-choice`.
 
 #### T07-039 — What is worked out from a sample of traces says so
 **MUST** — What the source can count, it counts: requests by duration, numbers by attribute. What it can't is worked out from traces that are read: which attribute splits them (200 traces), what tells the selected from the others (200 requests of each), who held them over time (20 a slice), and who calls whom (up to 1,000). Each
@@ -1668,3 +1675,4 @@ R13/R14 paths are flag-gated per cluster as PulsusDB ships them.
 | 1.54-rc | 2027-01-02 | T07-043: the lines of another time beside a whole answer |
 | 1.55-rc | 2027-01-02 | T07-043: behind a whole answer of one request its own parts are read in the background, then those beside it |
 | 1.56-rc | 2027-01-02 | New T07-044: what a cut leaves out as a sum, and the range of all series; Satisfies row VIZ-153 |
+| 1.57-rc | 2027-01-02 | T07-044: an answer knows for which choice it was read; no sum of a choice at each moment; T07-043: nothing is read behind a slow answer |

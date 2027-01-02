@@ -20,7 +20,7 @@ import { useSessionTenant } from '../../../alerts/boardAlerts';
 import { useExploreAlerts } from '../../../alerts/exploreAlerts';
 import { ApiContext, useApi } from '../../../app/providers';
 import { topBy, type RankBy } from '../../../boards/rank';
-import { choicesOf, mostOf, shownOnPage, type Shown } from '../../../boards/shown';
+import { choicesOf, mostOf, shownAt, shownOnPage, type Shown } from '../../../boards/shown';
 import { ShownMenu } from '../../../charts/ShownMenu';
 import { perStep } from '../../../data/perStep';
 import { chartGrid } from '../../../data/step';
@@ -678,7 +678,7 @@ function PromView(): JSX.Element {
     />
   ) : total.fetching && !total.answers ? (
     <SlowRead
-      key={`${whole} ${range}`}
+      key={`${whole} ${range} ${howMany} ${params.rank}`}
       more={total.inParts ? tq('slow.parts') : ''}
       onStop={total.stop}
     />
@@ -686,24 +686,41 @@ function PromView(): JSX.Element {
   const outcomes = drawnQueries.flatMap((x) => x.shown ?? []);
   const counted = seriesCount(outcomes);
   const counts = seriesCounts(outcomes);
-  // Without a choice made, more than so many are cut, and of fewer all show.
-  const choices = choicesOf(vis);
+  // Before there is an answer the kind asked for tells what can be chosen; `auto` is lines wherever this matters.
+  const choices = choicesOf(vis ?? (params.vis === 'auto' ? 'line' : params.vis));
   const mainText = queries[main]?.text ?? '';
   const ownTop = rankChoice({
     kind: params.vis,
     text: mainText,
     value: params.rank,
+    drawn: shown?.readFor === undefined ? undefined : (shown.readFor.rank ?? 'step'),
     planned: shown?.text === mainText ? shown.planned.rank : undefined,
     onChange: onRank,
   });
-  const shownMenu = choices.length > 0 && counts.n > 1 && (
+  // What the button says is what shows; its menu has what was chosen, which may still be read, or was refused.
+  const tops = outcomes.map(({ planned: { top } }) =>
+    top === undefined ? null : top.rest === 'range' ? 'range' : shownAt(top.k),
+  );
+  const cuts = new Set(tops.filter((x) => x !== null));
+  const [drawnAs = 'all'] = cuts;
+  // Without a choice made, more than so many are cut, and of fewer all show.
+  const chosen = params.shown !== undefined || counts.isCut ? howMany : 'all';
+  // Where nothing is to be left out somebody may still want back from what was chosen.
+  const isChoice =
+    counts.n > 1 ||
+    counts.atLeast ||
+    (params.shown !== undefined && (howMany === 'range' || outcomes.length === 0));
+  const cut = cutOf(drawnQueries[at]);
+  const isEach = cut?.partial === true && cut.asOfMs === undefined && cut.rest !== 'range';
+  const shownMenu = choices.length > 0 && isChoice && (
     <ShownMenu
-      value={params.shown !== undefined || counts.isCut ? howMany : 'all'}
+      value={outcomes.length === 0 ? chosen : cuts.size > 1 ? 'all' : drawnAs}
+      chosen={chosen}
       n={counts.n}
       drawn={counts.drawn}
       atLeast={counts.atLeast}
       each={outcomes.length > 1}
-      by={cutOf(drawnQueries[at])?.by ?? topBy(params.vis, params.rank)}
+      by={isEach ? 'moment' : (cut?.by ?? topBy(params.vis, params.rank))}
       choices={choices}
       {...(ownTop ?? {})}
       onChange={onShown}
@@ -1010,8 +1027,10 @@ function PromView(): JSX.Element {
               tools={save.board}
               over={over}
               shownMenu={shownMenu}
-              top={cutOf(drawnQueries[at])}
-              gather={at < 0 ? null : gatherButton(at, cutText)}
+              top={cut}
+              gather={
+                at < 0 || !(counts.n > 1 || counts.atLeast) ? null : gatherButton(at, cutText)
+              }
               counted={counted}
               status={
                 isSeveral

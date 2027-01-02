@@ -24,6 +24,8 @@ export interface RankMenuProps {
   /** The query that runs. */
   readonly text: string;
   readonly value: RankBy;
+  /** What the answer that shows was read with, which the words are about; absent: the same. */
+  readonly drawn?: RankBy | undefined;
   /** What the server did; undefined when it wasn't asked, or hasn't answered. */
   readonly planned: PlannedRank | undefined;
   /** How the answer was cut to its highest series; undefined: it is whole. */
@@ -48,9 +50,10 @@ const ofCut = (p: RankMenuProps, top: PlannedTop): RankMenuProps => ({
 
 function wordsOf(p: RankMenuProps): string {
   const { planned } = p;
-  if (p.value === 'step') return tq('rank.moment');
+  const value = p.drawn ?? p.value;
+  if (value === 'step') return tq('rank.moment');
   // Whether they are the highest or the lowest is known with the answer.
-  if (planned?.applied !== true) return tq(`rank.by.${p.value}`);
+  if (planned?.applied !== true) return tq(`rank.by.${value}`);
   return tq(planned.op === 'topk' ? 'rank.highest' : 'rank.lowest', {
     k: count(planned.k),
     each: planned.grouped ? tq('rank.each') : '',
@@ -67,7 +70,7 @@ export function rankChoice(p: Omit<RankMenuProps, 'top' | 'isSaid'>): {
   readonly ranks: NonNullable<ShownMenuProps['ranks']>;
 } | null {
   if (!rankedKind(p.kind) || !mayRank(p.text)) return null;
-  if (p.value !== 'step' && p.planned?.applied === false) return null;
+  if ((p.drawn ?? p.value) !== 'step' && p.planned?.applied === false) return null;
   return {
     note: wordsOf(p),
     ranks: {
@@ -84,7 +87,8 @@ export function rankChoice(p: Omit<RankMenuProps, 'top' | 'isSaid'>): {
 
 export function RankMenu(given: RankMenuProps): JSX.Element | null {
   const isOwn = rankedKind(given.kind) && mayRank(given.text);
-  const { top } = given;
+  // Of a range nothing was chosen.
+  const top = given.top?.rest === 'range' ? undefined : given.top;
   if (!isOwn && top === undefined) return null;
   const many =
     top?.chosen === undefined

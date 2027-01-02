@@ -17,6 +17,7 @@ import { reading } from '../../../explore/prom/asked';
 import { isAlone } from '../../../explore/prom/asks';
 import { isFilled, isOfSeveral } from '../../../explore/prom/nowDrawn';
 import { manyOf } from '../../../explore/cut';
+import { seriesCounts } from '../../../explore/statusText';
 import { cutOf } from '../../../explore/prom/gather';
 import {
   forPanel,
@@ -24,12 +25,13 @@ import {
   panelOf,
   shownOnPanel,
   refsOf,
+  showsAll,
   whyNoPanel,
   type PageNow,
 } from '../../../explore/prom/toPanel';
 import type { Drawing } from '../../../explore/prom/useDrawing';
 import { tb } from '../../../i18n/messages.addToBoard';
-import { tq } from '../../../i18n/messages.promPage';
+import { count, tq } from '../../../i18n/messages.promPage';
 import { t } from '../../../i18n/t';
 import type { InspectRequest } from '../../../inspector/types';
 import { Button } from '../../../kit/Button';
@@ -77,6 +79,9 @@ export interface Save {
   /** An alert on the line that is inspected; null: this person may not. */
   readonly onInspectorAlert: ((req: InspectRequest) => string | null) | null;
 }
+
+/** With more series a panel, which reads all of them at each refresh, is worth a word before. */
+const MANY_ON_PANEL = 1000;
 
 const NO_PANEL = {
   most: ['save.most', 'save.most'],
@@ -192,9 +197,17 @@ export function useSave(p: SaveInput): Save {
   const handCut = cutOf(now.queries[hand]);
   // What the panel chooses itself needs nothing in the text.
   const isChosen = shownOnPanel(now, { vis, shown }) !== undefined;
-  const ownCut = isChosen
-    ? undefined
-    : onPanel.find((x) => !keepsCut(x.text) && cutOf(x) !== undefined);
+  const isAll = showsAll({ vis, shown });
+  // A text that gets a top of its own has the server choose; any other panel has all series, and chooses or adds up in the browser.
+  const many = seriesCounts(
+    onPanel.flatMap((x) =>
+      x.shown !== null && (isChosen || isAll || !keepsCut(x.text)) ? [x.shown] : [],
+    ),
+  );
+  const ownCut =
+    isChosen || isAll
+      ? undefined
+      : onPanel.find((x) => !keepsCut(x.text) && cutOf(x) !== undefined);
   const partCut = onPanel.some(
     (x) => x.shown !== null && manyOf(x.shown.planned, null) !== undefined,
   );
@@ -214,8 +227,17 @@ export function useSave(p: SaveInput): Save {
     ...(queries.some((x) => x.hidden && isFilled(x)) ? [tq('save.hidden')] : []),
     ...(ownCut === undefined ? [] : [tq('save.top.own', { k: cutOf(ownCut)?.k ?? 0 })]),
     ...(partCut
-      ? [tq(onPanel.some((x) => cutOf(x)?.rest === 'range') ? 'save.range.part' : 'save.top.part')]
+      ? [
+          tq(
+            onPanel.some((x) => cutOf(x)?.rest === 'range')
+              ? 'save.range.part'
+              : isAll
+                ? 'save.part'
+                : 'save.top.part',
+          ),
+        ]
       : []),
+    ...(many.n > MANY_ON_PANEL && !partCut ? [tq('save.many', { n: count(many.n) })] : []),
     ...(refsOf(letters).join('') !== letters.join('') ? [tq('save.letters')] : []),
     ...earlier,
   ];

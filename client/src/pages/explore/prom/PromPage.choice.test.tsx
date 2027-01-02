@@ -46,8 +46,8 @@ async function open(address: string, answer: Answer = (a) => a) {
     resizeAll(1000, 240);
   });
   const params = () => new URLSearchParams(app.router.state.location.search);
-  const hold = (on: boolean) => {
-    isHeld = on;
+  const hold = () => {
+    isHeld = true;
   };
   return { ...app, asked, params, hold };
 }
@@ -79,10 +79,12 @@ const serverOf =
       .slice(0, k)
       .map((i) => made(i.toString(16).padStart(16, '0'), { pod: `p${String(i)}` }, valueOf(i)));
     const left = all.slice(k).reduce((sum, i) => sum + valueOf(i), 0);
+    const whole = { ...a.planned };
+    delete whole.top;
     const top = { k, by: r.top?.by ?? 'mean', series: n, partial: false, rest: 'sum' } as const;
     return {
       ...a,
-      planned: { ...a.planned, ...plan, ...(k < n ? { top } : {}) },
+      planned: { ...whole, ...plan, ...(k < n ? { top } : {}) },
       series: k < n ? [...kept, made('e'.repeat(16), {}, left)] : kept,
     };
   };
@@ -97,7 +99,13 @@ const noRange: Answer = (a, r) =>
   r.top?.rest === 'range' || r.top?.k === 1000 ? new ApiError('tooBroad', 'too many steps') : a;
 
 it('a range of one series still has the menu, and the way back', async () => {
-  const p = await open(url('stub_wide', '&shown=range'));
+  const p = await open(url('stub_wide', '&shown=range'), (a, r) => {
+    if (!r.query.startsWith('avg')) return a;
+    const one = { k: 500, by: 'mean', series: 1, partial: false, rest: 'range' } as const;
+    return r.top?.rest === 'range'
+      ? { ...a, planned: { ...a.planned, top: one } }
+      : { ...a, series: a.series.slice(0, 1) };
+  });
   await menu('Range of 412');
   await p.user.click(screen.getByRole('button', { name: 'Average of all' }));
   await menu('Range of 1');
@@ -122,7 +130,7 @@ it('a range that is refused at its first read has the menu, and the way back', a
 it('until a range is read all speaks of the lines that show; the menu has the choice, and it can be stopped', async () => {
   const p = await open(url('stub_wide'));
   await menu('Top 50 of 412 by average');
-  p.hold(true);
+  p.hold();
   await choose(p, 'Top 50 of 412 by average', 'Range');
   await waitFor(() => {
     expect(isDimmed()).toBe(true);
@@ -154,7 +162,7 @@ it('until a range is read all speaks of the lines that show; the menu has the ch
 it('and of the range until a top is read', async () => {
   const p = await open(url('stub_wide', '&shown=range'));
   await menu('Range of 412');
-  p.hold(true);
+  p.hold();
   await choose(p, 'Range of 412', 'Top 10');
   await waitFor(() => {
     expect(isDimmed()).toBe(true);
@@ -176,7 +184,7 @@ it('fewer of what there is come at once: nothing is asked, dimmed or said', asyn
   const p = await open(url('stub_wide', '&shown=top100'));
   await menu('Top 100 of 412 by average');
   const n = p.asked.length;
-  p.hold(true);
+  p.hold();
   await choose(p, 'Top 100 of 412 by average', 'Top 20');
   await menu('Top 20 of 412 by average');
   expect(isDimmed()).toBe(false);

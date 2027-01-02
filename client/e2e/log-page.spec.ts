@@ -288,6 +288,8 @@ test.describe('e2e:log-page no lines', () => {
     await page.getByRole('button', { name: 'All logs' }).click();
     await page.getByRole('button', { name: /Label$/ }).click();
     await page.getByRole('option').first().click();
+    // The name under the mouse shows whole too.
+    await page.mouse.move(0, 0);
     const place = page.locator('[data-log-places] li button').first();
     const name = place.locator('span').first();
     await expect(place).toBeVisible();

@@ -147,8 +147,8 @@ func restOf(out promplan.Stream) string {
 	return ""
 }
 
-// ranged gives the highest, the average and the lowest of all series at each step in place of any of them. A source that
-// doesn't give all series works them out itself.
+// ranged gives the highest, the average, the lowest and the middle of all series at each step in place of any of them. A source
+// that doesn't give all series works them out itself, without the middle where that is too much for it.
 func (c topCut) ranged(src promplan.Stream, p promplan.Planned) (promplan.Stream, promplan.Planned, error) {
 	said := promplan.TopWire{K: c.top.K, By: string(c.top.By), Rest: string(promplan.RestRange)}
 	var cause error
@@ -174,21 +174,34 @@ func (c topCut) ranged(src promplan.Stream, p promplan.Planned) (promplan.Stream
 		said.Series = c.top.Many.Series
 	}
 	said.Partial = true
-	at, ok := p.RangeAtSource()
-	if !ok {
+	at, ok := p.RangeAtSource(true)
+	if ok {
+		out, err := c.sides(&at, said)
+		if err == nil || !refused(err) {
+			return out, at, err
+		}
+		c.again()
+	}
+	if at, ok = p.RangeAtSource(false); !ok {
 		if cause == nil {
 			cause = tooMany("the query has too many series, and is too long to ask for their range")
 		}
 		return nil, p, cause
 	}
+	out, err := c.sides(&at, said)
+	return out, at, err
+}
+
+// sides reads the range that the source works out, and says of how many series it is.
+func (c topCut) sides(at *promplan.Planned, said promplan.TopWire) (promplan.Stream, error) {
 	at.Top = &said
-	s, err := c.read(at)
+	s, err := c.read(*at)
 	if err != nil {
-		return nil, at, err
+		return nil, err
 	}
 	out, n, err := promplan.SidesOf(s)
-	said.Series = max(said.Series, n)
-	return out, at, err
+	at.Top.Series = max(said.Series, n)
+	return out, err
 }
 
 func tooMany(msg string) error {

@@ -10,8 +10,8 @@ import (
 // Rest is what an answer says of the series that it doesn't give (T07-044).
 type Rest string
 
-// The kinds of Rest: nothing; the sum of those left out at each step, as one more series; the highest, the average and the
-// lowest of all of them at each step, in place of any.
+// The kinds of Rest: nothing; the sum of those left out at each step, as one more series; the highest, the average, the
+// lowest and the middle of all of them at each step, in place of any.
 const (
 	RestNone  Rest = ""
 	RestSum   Rest = "sum"
@@ -21,11 +21,15 @@ const (
 // ValidRest reports whether r is one that a request can ask for.
 func ValidRest(r Rest) bool { return r == RestSum || r == RestRange }
 
-// RangeLabel names the three series of a RestRange, in the order that they are given.
+// RangeLabel names the series of a RestRange, in the order that they are given.
 const RangeLabel = "range"
 
-// Sides are the values of RangeLabel, in their order.
-var Sides = [3]string{"highest", "average", "lowest"}
+// Sides are the values of RangeLabel, in their order. Between the last two, percentiles of the series at each step, are the
+// middle 80 %: one or two far above the others don't move them.
+var Sides = [5]string{"highest", "average", "lowest", "p90", "p10"}
+
+// MiddleFrom is the fewest series whose middle is given: of fewer it says little.
+const MiddleFrom = 10
 
 // steps adds series up at each step. A step without a value isn't there; a NaN counts for nothing beside a number.
 type steps struct {
@@ -34,6 +38,8 @@ type steps struct {
 	n              []int
 	// there: a series had a sample, whatever it was.
 	there []bool
+	// all are the series with a number, for what can't be added up; nil when nobody asks for it.
+	all *[]*pulsusdb.Series
 }
 
 func (a *steps) add(s *pulsusdb.Series) {
@@ -42,6 +48,7 @@ func (a *steps) add(s *pulsusdb.Series) {
 		a.ts, a.sum, a.high, a.low = s.Timestamps, make([]float64, k), make([]float64, k), make([]float64, k)
 		a.n, a.there = make([]int, k), make([]bool, k)
 	}
+	hasNumber := false
 	for i, v := range s.Values {
 		if !s.Present[i] {
 			continue
@@ -50,6 +57,7 @@ func (a *steps) add(s *pulsusdb.Series) {
 		if math.IsNaN(v) {
 			continue
 		}
+		hasNumber = true
 		if a.n[i] == 0 {
 			a.high[i], a.low[i] = v, v
 		} else {
@@ -57,6 +65,9 @@ func (a *steps) add(s *pulsusdb.Series) {
 		}
 		a.sum[i] += v
 		a.n[i]++
+	}
+	if hasNumber && a.all != nil {
+		*a.all = append(*a.all, s)
 	}
 }
 
@@ -78,7 +89,7 @@ func (a *steps) total() *pulsusdb.Series {
 	return a.series(nil, func(i int) float64 { return a.sum[i] })
 }
 
-// sides are the three series of a RestRange; none when nothing was added.
+// sides are the series of a RestRange; none when nothing was added.
 func (a *steps) sides() []*pulsusdb.Series {
 	if a.ts == nil {
 		return nil
@@ -86,18 +97,34 @@ func (a *steps) sides() []*pulsusdb.Series {
 	side := func(k int, at func(i int) float64) *pulsusdb.Series {
 		return a.series([]pulsusdb.Label{{Name: RangeLabel, Value: Sides[k]}}, at)
 	}
-	return []*pulsusdb.Series{
+	out := []*pulsusdb.Series{
 		side(0, func(i int) float64 { return a.high[i] }),
 		// Of two sides of an overflow or of both infinities there is no average.
 		side(1, func(i int) float64 { return a.sum[i] / float64(a.n[i]) }),
 		side(2, func(i int) float64 { return a.low[i] }),
 	}
+	if a.all == nil || len(*a.all) < MiddleFrom {
+		return out
+	}
+	vs := make([]float64, 0, len(*a.all))
+	at := func(q float64) func(i int) float64 {
+		return func(i int) float64 {
+			vs = vs[:0]
+			for _, s := range *a.all {
+				if s.Present[i] && !math.IsNaN(s.Values[i]) {
+					vs = append(vs, s.Values[i])
+				}
+			}
+			return quantile(q, vs)
+		}
+	}
+	return append(out, side(3, at(0.9)), side(4, at(0.1)))
 }
 
-// SelectRange reads s to its end and gives the highest, the average and the lowest of all its series at each step, with s's
-// completeness; n is the series with a sample in the range. It holds none of them.
+// SelectRange reads s to its end and gives the highest, the average, the lowest and, of MiddleFrom and more, the middle of all its
+// series at each step, with s's completeness; n is the series with a sample in the range. It holds them until then.
 func SelectRange(s Stream) (out Stream, n int, err error) {
-	var all steps
+	all := steps{all: new([]*pulsusdb.Series)}
 	n, err = each(s, func(ser *pulsusdb.Series) { all.add(ser) })
 	if err != nil {
 		return nil, n, err
@@ -105,10 +132,10 @@ func SelectRange(s Stream) (out Stream, n int, err error) {
 	return &seriesStream{ss: all.sides(), comp: s.Completeness()}, n, nil
 }
 
-// SidesOf picks the three series and the count out of the answer to RangeAtSource, whatever their order; n is the most series that
-// a step had.
+// SidesOf picks the sides and the count out of the answer to RangeAtSource, whatever their order; n is the most series that
+// a step had. Of few it leaves the middle out.
 func SidesOf(s Stream) (out Stream, n int, err error) {
-	var sides [3]*pulsusdb.Series
+	var sides [len(Sides)]*pulsusdb.Series
 	if _, err = each(s, func(ser *pulsusdb.Series) {
 		for _, l := range ser.Labels {
 			if l.Name != RangeLabel {
@@ -131,8 +158,8 @@ func SidesOf(s Stream) (out Stream, n int, err error) {
 		return nil, n, err
 	}
 	var ss []*pulsusdb.Series
-	for _, x := range sides {
-		if x != nil {
+	for k, x := range sides {
+		if x != nil && (k < 3 || n >= MiddleFrom) {
 			ss = append(ss, x)
 		}
 	}
@@ -141,14 +168,18 @@ func SidesOf(s Stream) (out Stream, n int, err error) {
 
 const sideCount = "count"
 
-// RangeAtSource is p with the source working out the highest, the average and the lowest of all its series at each step, and how
-// many there are; false when that text would be too long to send. A moment without a number doesn't count: the comparison leaves
-// it out.
-func (p Planned) RangeAtSource() (Planned, bool) {
-	own := "((" + p.Query + "\n) <= +Inf)"
-	suffix := "\n) <= +Inf), \"" + RangeLabel + "\", \"" + Sides[0] + "\", \"\", \"\")"
-	for _, x := range [3][2]string{{"avg", Sides[1]}, {"min", Sides[2]}, {"count", sideCount}} {
-		suffix += " or label_replace(" + x[0] + own + ", \"" + RangeLabel + "\", \"" + x[1] + "\", \"\", \"\")"
+// RangeAtSource is p with the source working out the highest, the average and the lowest of all its series at each step, how many
+// there are and, with middle, the two percentiles: all in one request, so that they are read at one resolution. False when that text
+// would be too long to send. A moment without a number doesn't count: the comparison leaves it out.
+func (p Planned) RangeAtSource(middle bool) (Planned, bool) {
+	arms := [][2]string{{"avg(", Sides[1]}, {"min(", Sides[2]}, {"count(", sideCount}}
+	if middle {
+		arms = append(arms, [2]string{"quantile(0.9, ", Sides[3]}, [2]string{"quantile(0.1, ", Sides[4]})
+	}
+	of := func(side string) string { return "\n) <= +Inf), \"" + RangeLabel + "\", \"" + side + "\", \"\", \"\")" }
+	suffix := of(Sides[0])
+	for _, x := range arms {
+		suffix += " or label_replace(" + x[0] + "(" + p.Query + of(x[1])
 	}
 	return p.around("label_replace(max((", suffix)
 }

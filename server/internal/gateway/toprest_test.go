@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/digitalis-io/pulsus-dash/server/internal/pulsusdb"
+	promplan "github.com/digitalis-io/pulsus-dash/server/internal/pulsusdb/prom"
 	"github.com/digitalis-io/pulsus-dash/server/internal/pulsusfake/fakeharness"
 )
 
@@ -39,7 +40,7 @@ func TestTopRestRoute(t *testing.T) {
 	// Of a few series as well, and of a top that is ranked.
 	for query, n := range map[string]string{"pods_cpu": leftPad(total), "topk(10, pods_cpu)": "10"} {
 		rec = postJSON(h, rangePath, rankBody(query, podsWindow, `"rank":"mean"`, `"top":{"k":500,"by":"mean","rest":"range"}`))
-		if got := sidesIn(rankedOf(t, "range", rec)); rec.Code != 200 || !slices.Equal(got, []string{"highest", "average", "lowest"}) {
+		if got := sidesIn(rankedOf(t, "range", rec)); rec.Code != 200 || !slices.Equal(got, promplan.Sides[:]) {
 			t.Errorf("range of %s: %d %v", query, rec.Code, got)
 		}
 		if got, want := topOfBody(t, rec.Body.Bytes()), `{"k":500,"by":"mean","series":`+n+`,"rest":"range"}`; got != want {
@@ -67,7 +68,7 @@ func TestTopRestMany(t *testing.T) {
 		if got := topOfBody(t, rec.Body.Bytes()); got != `{"k":500,"by":"mean","series":12,"partial":true,"rest":"range"}` {
 			t.Errorf("%s: planned.top %s", c.name, got)
 		}
-		if got := sidesIn(rankedOf(t, c.name, rec)); !slices.Equal(got, []string{"highest", "average", "lowest"}) {
+		if got := sidesIn(rankedOf(t, c.name, rec)); !slices.Equal(got, promplan.Sides[:]) {
 			t.Errorf("%s: %v", c.name, got)
 		}
 		q := asked()[before:]
@@ -78,6 +79,19 @@ func TestTopRestMany(t *testing.T) {
 	rec := postJSON(h, rangePath, rankBody("w", cappedSpan, `"top":{"k":3,"by":"mean","rest":"sum"}`))
 	if got := topOfBody(t, rec.Body.Bytes()); rec.Code != 200 || strings.Contains(got, "rest") || len(pods(rankedOf(t, "sum", rec))) != 3 {
 		t.Errorf("%d: %s", rec.Code, got)
+	}
+}
+
+// itest:top-rest: a source that refuses the percentiles is asked for the range without them.
+func TestTopRestWithoutMiddle(t *testing.T) {
+	url, asked := manySource(t, "quantile(")
+	h, _ := queryGateway(t, url, pulsusdb.Options{Limits: pulsusdb.Limits{MaxPoints: 100}})
+	rec := postJSON(h, rangePath, rankBody("w", cappedSpan, `"top":{"k":500,"by":"mean","rest":"range","many":{"series":12}}`))
+	if got := sidesIn(rankedOf(t, "refused", rec)); rec.Code != 200 || !slices.Equal(got, promplan.Sides[:3]) {
+		t.Errorf("%d %v", rec.Code, got)
+	}
+	if q := asked(); len(q) != 2 || strings.Contains(q[1], "quantile") {
+		t.Errorf("asked %q", q)
 	}
 }
 

@@ -103,27 +103,34 @@ func TestRangeAtSource(t *testing.T) {
 		if pe != nil {
 			t.Fatal(pe)
 		}
-		at, ok := p.RangeAtSource()
-		if _, err := promParser.ParseExpr(at.Query); !ok || err != nil {
+		at, ok := p.RangeAtSource(true)
+		if _, err := promParser.ParseExpr(at.Query); !ok || err != nil || strings.Count(at.Query, "quantile(0.") != 2 {
 			t.Errorf("%s: %q: %v", raw, at.Query, err)
+		}
+		if few, ok := p.RangeAtSource(false); !ok || strings.Contains(few.Query, "quantile") {
+			t.Errorf("%s without the middle: %q", raw, few.Query)
 		}
 		if got, ok := at.ToSource(strings.Index(at.Query, raw) + 1); !ok || got != 1 {
 			t.Errorf("%s: position %d %v, want 1", raw, got, ok)
 		}
 	}
 	long, _ := Plan(Inputs{Query: "x + " + strings.Repeat("1", MaxSentBytes/2), Kind: KindRange, StepMs: 60_000, RangeMs: 3_600_000}, nil)
-	if _, ok := long.RangeAtSource(); ok {
+	if _, ok := long.RangeAtSource(false); ok {
 		t.Error("a text that is too long is sent")
 	}
 	var ss []*pulsusdb.Series
 	for _, x := range []struct {
 		side string
 		v    float64
-	}{{"lowest", 1}, {"count", 27_000}, {"highest", 9}, {"average", 5}} {
+	}{{"lowest", 1}, {"count", 27_000}, {"highest", 9}, {"p10", 2}, {"average", 5}, {"p90", 8}} {
 		ss = append(ss, &pulsusdb.Series{Timestamps: []int64{0}, Values: []float64{x.v}, Present: []bool{true}, Labels: []pulsusdb.Label{{Name: "range", Value: x.side}}})
 	}
 	out, n, err := SidesOf(&seriesStream{ss: ss})
-	if got := asText(t, out); err != nil || n != 27_000 || got != "highest 9\naverage 5\nlowest 1\n" {
+	if got := asText(t, out); err != nil || n != 27_000 || got != "highest 9\naverage 5\nlowest 1\np90 8\np10 2\n" {
 		t.Errorf("%d, %v: %s", n, err, got)
+	}
+	ss[1].Values[0] = MiddleFrom - 1
+	if out, _, _ = SidesOf(&seriesStream{ss: ss}); asText(t, out) != "highest 9\naverage 5\nlowest 1\n" {
+		t.Error("the middle of a few")
 	}
 }

@@ -79,7 +79,10 @@ func manySource(t *testing.T, refuse ...string) (url string, asked func() []stri
 		}
 		if strings.Contains(q, "label_replace(") {
 			var sides []string
-			for _, x := range [][2]string{{"count", "12"}, {"highest", "12"}, {"average", "6.5"}, {"lowest", "1"}} {
+			for _, x := range [][2]string{{"count", "12"}, {"highest", "12"}, {"average", "6.5"}, {"lowest", "1"}, {"p10", "2.1"}, {"p90", "10.9"}} {
+				if x[0][0] == 'p' && !strings.Contains(q, "quantile(") {
+					continue
+				}
 				sides = append(sides, `{"metric":{"range":"`+x[0]+`"},"values":[[1767225600,"`+x[1]+`"]]}`)
 			}
 			_, _ = w.Write([]byte(`{"status":"success","data":{"resultType":"matrix","result":[` + strings.Join(sides, ",") + `]}}`))

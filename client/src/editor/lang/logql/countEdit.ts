@@ -328,12 +328,10 @@ class Counter {
     const { guard, number } = now;
     if (guard !== null && number === null && risks === 0 && !this.made.typed) {
       this.#apply([cut(endOf(now), guard.to)], 0);
-    } else if (guard?.keep) {
+    } else if (guard?.keep && number === null) {
       // The selector may have lost the one label.
       const isGone = !labelsOf(now.lines).includes(guard.keep.names[0] ?? '');
-      if (number === null && names?.length === 0 && isGone) {
-        this.#apply(this.#keep(guard.keep, keptOf(now, [])));
-      }
+      if (names?.length === 0 && isGone) this.#apply(this.#keep(guard.keep, keptOf(now, [])));
     } else if (risks > before.risks || (stay && !before.stay)) this.#protect(now, names, stay);
   }
 
@@ -552,6 +550,9 @@ class Counter {
       splices.push(at(guard?.to ?? endOf(part), keepText([number.field])));
     }
     this.#apply(splices, own);
+    // Without the group the stages may be just what a press writes.
+    const typed = this.made.typed && !isWritten(this.changes.text, this.#part());
+    this.made = { ...this.made, typed };
     const many = top.filter((n) => !gone.includes(n));
     this.set = { ...this.set, top: many };
     if (many.length === 0 && top.length > 0) this.#top(null);

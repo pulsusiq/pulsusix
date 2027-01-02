@@ -24,6 +24,7 @@ import {
   installLogsLayout,
   listItems,
   fieldsAnswer,
+  page,
   logsUrl,
   runKey,
   setDraft,
@@ -288,6 +289,104 @@ describe('unit:logs-open', () => {
     await lookedUp(s, '{app="shop"} |= "slow"');
     expect(s.begins).toHaveLength(0);
     expect(queryOf(s)).toBe('{app="shop"} |= "slow" | json | status="502"');
+  });
+
+  it('a label that is written before the names are there waits for them alone', async () => {
+    const s = await open(undefined);
+    let names: () => void = () => undefined;
+    const held = new Promise<void>((r) => {
+      names = r;
+    });
+    const real = s.api.logLabels.bind(s.api);
+    s.api.logLabels = (...a) => held.then(() => real(...a));
+    type('app:shop');
+    await enter();
+    expect(queryOf(s)).toBeNull();
+    expect(screen.getByText('Looking up the fields…')).toBeInTheDocument();
+    names();
+    await flush();
+    await flush();
+    expect(queryOf(s)).toBe('{app="shop"}');
+    expect([s.begins, s.fields].map((x) => x.length)).toEqual([0, 0]);
+  });
+
+  it.each(['link', 'typed'])('a query of white space (%s) holds nothing up', async (how) => {
+    const s = await open(how === 'link' ? ' ' : undefined, false);
+    if (how === 'typed') {
+      setDraft(' ');
+      await press('Clear');
+      await undoKey();
+      expect(queryOf(s)).toBe(' ');
+    }
+    await press('All logs');
+    await s.begins[0]?.resolve(beginAnswer());
+    await flush();
+    expect(queryOf(s)).toBe(ALL);
+    await undoKey();
+    await press('Clear');
+    expect(queryOf(s) ?? '').toBe('');
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled();
+  });
+
+  it.each(['before', 'after'])(
+    'the last filter goes %s another time has its answer: it is the start',
+    async (when) => {
+      const s = await opened();
+      await addText('x');
+      await range(s, '2026-01-02T00:00:00.000Z');
+      if (when === 'after') await s.begins[1]?.resolve(beginAnswer({ text: PLAIN, without: [] }));
+      await press('Remove “contains x”');
+      expect(isStart()).toBe(true);
+      expect(queryOf(s) ?? '').toBe('');
+    },
+  );
+
+  it.each([`${ALL} |= "x"`, '{app="b"} | json'])(
+    'a link with %s, the filter taken away at once: it is the start',
+    async (q) => {
+      const s = await open(q, false);
+      await press(q.includes('json') ? 'Remove “app is b”' : 'Remove “contains x”');
+      expect(isStart()).toBe(true);
+    },
+  );
+
+  it('Remove beside no lines leads to the start, as × does', async () => {
+    const s = await open(`${ALL} |= "x"`, false);
+    await s.begins[0]?.resolve(beginAnswer());
+    await waitFor(() => {
+      expect(s.logs).toHaveLength(1);
+    });
+    await s.logs[0]?.resolve(page([]));
+    await waitFor(() => {
+      expect(s.fields.some((f) => f.req.query === ALL)).toBe(true);
+    });
+    await s.fields.find((f) => f.req.query === ALL)?.resolve(fieldsAnswer());
+    await flush();
+    await press('Remove contains “x”');
+    expect(isStart()).toBe(true);
+  });
+
+  it('All logs that is answered as the page is left brings nobody back', async () => {
+    const s = await all(false);
+    const end = s.router.navigate('/t/demo/query/promql');
+    await s.begins[0]?.resolve(beginAnswer());
+    await act(() => end);
+    await flush();
+    expect(s.router.state.location.pathname).toMatch(/promql$/);
+  });
+
+  it('Try again asks for what was wanted, not for all logs', async () => {
+    const s = await open(undefined);
+    type('slow');
+    await enter();
+    await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'slow' }));
+    type('slower');
+    await press('Try again');
+    await s.begins[1]?.resolve(beginAnswer());
+    await flush();
+    expect(isStart()).toBe(true);
+    expect(box()).toHaveValue('slower');
+    expect(s.logs).toHaveLength(0);
   });
 
   it('a word that is no field is said, and nothing runs', async () => {

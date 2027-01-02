@@ -13,6 +13,7 @@ import {
 } from 'react';
 import type { PressEvent } from 'react-aria-components';
 import { useQuery } from '@tanstack/react-query';
+import type { KnownBegins } from '../../../editor/lang/logql/everything';
 import type { LogPlace } from '../../../api/logFields';
 import { useApi } from '../../../app/providers';
 import { filtersOf, inTheWay, type Filter } from '../../../explore/logs/choices';
@@ -359,15 +360,17 @@ const quoted = (words: string) => (words.includes('“') ? words : `“${words}�
 /** Nothing found: the filter that leaves no lines, with a button to take it away, or else a longer range. */
 export function NoLines({
   ask,
+  begins,
   onChange,
   longer,
 }: {
   readonly ask: LogFieldsAsk;
+  readonly begins: KnownBegins;
   readonly onChange: (text: string) => void;
   readonly longer: Longer | null;
 }): JSX.Element {
   const api = useApi();
-  const filters = useMemo(() => filtersOf(ask.q), [ask.q]);
+  const filters = useMemo(() => filtersOf(ask.q, begins), [ask.q, begins]);
   const cut = isCut(ask.window);
   const { data } = useQuery({
     queryKey: ['logFields', 'way', ask.tenant, ask.q, ask.range, ask.epoch, ask.filters],
@@ -401,7 +404,7 @@ export function NoLines({
       {...(primary ? { variant: 'primary' } : {})}
       className={cx(styles['long'])}
       onPress={() => {
-        onChange(f.without);
+        onChange(f.left);
       }}
     >
       <span>{tl('none.remove', { words: quoted(f.chip.words) })}</span>

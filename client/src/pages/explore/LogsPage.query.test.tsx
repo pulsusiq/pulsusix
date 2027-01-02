@@ -729,14 +729,15 @@ describe('unit:log-page states', () => {
     ).toBeInTheDocument();
     expect(box()).toHaveValue('slow status:502');
     await press('shop');
-    expect(queryOf(s)).toBe('{app="shop"} |= "slow"');
+    // It is looked up there which of them is a field, and then the query runs once.
+    expect(queryOf(s)).toBeNull();
+    expect(s.fields.map((f) => f.req.query)).toEqual(['{app="shop"} |= "slow"']);
     // The box is ready for more, and covers nothing.
     expect(box()).toHaveFocus();
     expect(box()).toHaveAttribute('aria-expanded', 'false');
-    await answer(s);
-    await waitFor(() => {
-      expect(queryOf(s)).toBe('{app="shop"} |= "slow" | json | status="502"');
-    });
+    await s.fields[0]?.resolve(fieldsAnswer());
+    await flush();
+    expect(queryOf(s)).toBe('{app="shop"} |= "slow" | json | status="502"');
   });
 
   it('too many streams: places that would run, not a shorter time', async () => {
@@ -910,7 +911,7 @@ describe('unit:log-page states', () => {
 });
 
 describe('unit:log-page on a narrow window', () => {
-  it('has the fields in a sheet behind a button', async () => {
+  const narrow = () => {
     vi.stubGlobal('matchMedia', (q: string) => ({
       matches: q.includes('1000px'),
       media: q,
@@ -919,11 +920,31 @@ describe('unit:log-page on a narrow window', () => {
       addListener: () => undefined,
       removeListener: () => undefined,
     }));
+  };
+
+  it('has the fields in a sheet behind a button', async () => {
+    narrow();
     const s = await open(Q);
     expect(screen.queryByRole('grid', { name: 'Fields and their values' })).toBeNull();
     await press('Fields');
     const sheet = await screen.findByRole('dialog', { name: 'Fields' });
     await press('Only status 502', sheet);
     expect(queryOf(s)).toBe('{app="a"} | json | status="502"');
+  });
+
+  it('closes them at the start: they don’t open by themselves with the next query', async () => {
+    narrow();
+    const s = await open(undefined);
+    await chooseLabel('app');
+    await press('shop');
+    await press('Fields');
+    expect(await screen.findByRole('dialog', { name: 'Fields' })).toBeInTheDocument();
+    await act(() => s.router.navigate(-1));
+    await flush();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await chooseLabel('app');
+    await press('shop');
+    expect(screen.getByRole('button', { name: 'Fields' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

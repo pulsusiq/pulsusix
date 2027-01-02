@@ -4,7 +4,7 @@
  */
 import { useCallback, useMemo, useState, type RefObject } from 'react';
 import { editQuery, type Edit, type FieldParser, type Refusal } from '../../editor/lang/logql/edit';
-import { lacksPlace } from '../../editor/lang/logql/everything';
+import { lacksPlace, type KnownBegins } from '../../editor/lang/logql/everything';
 import { readQuery } from '../../editor/lang/logql/read';
 import type { QueryEditorHandle } from '../../editor/QueryEditorHost';
 import type { SavedParam } from '../../state/savedParam';
@@ -14,7 +14,7 @@ import { useTextQuery, type TextQuery } from '../query/useTextQuery';
 
 export interface LogQueryControl extends Omit<
   TextQuery,
-  'change' | 'act' | 'turn' | 'amend' | 'fillStep'
+  'change' | 'act' | 'turn' | 'amend' | 'fillStep' | 'isHere'
 > {
   /**
    * Makes the edits in the text as it stands, typed or run, and runs it. Null when that is done; `same` when the query says so
@@ -36,9 +36,11 @@ export function useLogQuery(
   tenant: string,
   /** The query for everything; null while it isn't known, or there is none. */
   everything: string | null,
+  /** That and those of other times. */
+  begins: KnownBegins,
 ): LogQueryControl {
   const text = useTextQuery(q, saved, set, editor, tenant);
-  const { draft, now, change, settle, amend, fillStep, turnAway } = text;
+  const { draft, now, change, settle, amend, fillStep, isHere, turnAway } = text;
   // The parsers that clicks added to a text in this visit.
   const [parsers] = useState(() => new Map<string, readonly FieldParser[]>());
   const apply = useCallback(
@@ -49,7 +51,7 @@ export function useLogQuery(
       const r = editQuery({ text: before, added: parsers.get(before) ?? [] }, edits, {
         labels,
         everything: everything ?? undefined,
-        mayBeEmpty: true,
+        begins,
       });
       if (!r.ok) return r.reason;
       if (r.splices.length === 0 && before === now()) return 'same';
@@ -60,14 +62,14 @@ export function useLogQuery(
       if (r.text === '') turnAway();
       return null;
     },
-    [draft, now, change, settle, turnAway, parsers, labels, everything],
+    [draft, now, change, settle, turnAway, parsers, labels, everything, begins],
   );
   const [held, setHeld] = useState<{ readonly of: string; readonly value: string } | null>(null);
   if (held !== null && q !== held.of && q !== held.value) setHeld(null);
   const fill = useCallback(
     (from: string, to: string, isStep = false) => {
-      // Another query is on its way.
-      if (now() !== from) return;
+      // Another query is on its way, or another page.
+      if (now() !== from || !isHere()) return;
       const typed = draft.get() !== from;
       if (isStep) fillStep(to);
       else amend(() => to, true);
@@ -78,7 +80,7 @@ export function useLogQuery(
       editor.current?.reset(to);
       draft.set(to);
     },
-    [draft, now, amend, fillStep, editor],
+    [draft, now, amend, fillStep, isHere, editor],
   );
   const value = held?.of === q ? held.value : q;
   return useMemo(

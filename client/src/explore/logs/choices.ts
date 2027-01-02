@@ -7,7 +7,7 @@ import type { LogFieldsResult, LogSample } from '../../api/logFields';
 import type { KnownFields } from '../../editor/lang/logql/box';
 import { chipsOf, type Chip } from '../../editor/lang/logql/chips';
 import { editQuery, type Edit, type FieldRef, type Refusal } from '../../editor/lang/logql/edit';
-import { inEverything, lacksPlace } from '../../editor/lang/logql/everything';
+import { inEverything, lacksPlace, type KnownBegins } from '../../editor/lang/logql/everything';
 import { readQuery } from '../../editor/lang/logql/read';
 
 /** Labels to choose a place by, the best first. */
@@ -76,19 +76,23 @@ export function refusedFor(e: unknown): 'streams' | 'size' | null {
 
 export interface Filter {
   readonly chip: Chip;
-  /** The query without it. */
+  /** The query without it, to look how many lines there are. */
   readonly without: string;
+  /** What is left to run when it is taken away: no query after the last. */
+  readonly left: string;
 }
 
 /** The filters of a query that can go, the last first. */
-export const filtersOf = (text: string): readonly Filter[] =>
+export const filtersOf = (text: string, begins?: KnownBegins): readonly Filter[] =>
   chipsOf(text)
     .toReversed()
     .flatMap((chip) => {
       if (!chip.can.includes('remove') || !['label', 'field', 'text'].includes(chip.kind))
         return [];
       const r = editQuery(text, { do: 'remove', at: chip });
-      return r.ok ? [{ chip, without: r.text }] : [];
+      if (!r.ok) return [];
+      const left = editQuery(text, { do: 'remove', at: chip }, { begins });
+      return [{ chip, without: r.text, left: left.ok ? left.text : r.text }];
     });
 
 /** So many filters are tried when nothing is found: each takes a read. */

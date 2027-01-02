@@ -125,6 +125,8 @@ export interface EditOptions {
    * last one away; the first *is* on a label takes it out again.
    */
   readonly everything?: string | undefined;
+  /** An edit that takes the last filter away leaves no query, instead of one for everything. */
+  readonly mayBeEmpty?: boolean;
 }
 
 /** Thrown by `planEdit`. */

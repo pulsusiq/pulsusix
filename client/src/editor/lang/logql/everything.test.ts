@@ -69,6 +69,39 @@ describe('unit:logql-everything', () => {
     }
   });
 
+  describe('the last filter gone, where a query may be empty', () => {
+    const PLAIN = '{service=~".+"}';
+    const without = (q: string, part: string, everything: string | undefined) => {
+      const from = q.indexOf(part);
+      const at = { from, to: from + part.length };
+      const r = editQuery(q, { do: 'remove', at }, { everything, mayBeEmpty: true });
+      return r.ok ? r.text : r.reason;
+    };
+    it.each([
+      ['{app="a"}', 'app="a"', undefined, ''],
+      ['{app="a"}', 'app="a"', ALL, ''],
+      [`${ALL} |= "x"`, '|= "x"', ALL, ''],
+      [`${PLAIN} |= "x"`, '|= "x"', undefined, ''],
+      [ALL, 'service=~".+"', ALL, ''],
+      [PLAIN, 'service=~".+"', ALL, ''],
+      // To read what was left out as well is asked for.
+      [ALL, 'service!="edge"', ALL, PLAIN],
+      // Something is still asked.
+      ['{app="a"} |= "x"', 'app="a"', undefined, 'needs-label'],
+      ['{app="a"} |= "x"', 'app="a"', ALL, `${ALL} |= "x"`],
+      [`${ALL} |= "x" |= "y"`, '|= "y"', ALL, `${ALL} |= "x"`],
+      [
+        '{service=~".+", service!="edge", app!="a"} |= "x"',
+        '|= "x"',
+        ALL,
+        '{service=~".+", service!="edge", app!="a"}',
+      ],
+      ['{app="a", env="p"}', 'app="a"', ALL, '{env="p"}'],
+    ])('%s without %s', (q, part, everything, want) => {
+      expect(without(q, part, everything)).toBe(want);
+    });
+  });
+
   it('puts it into a whole text', () => {
     expect(inEverything('|= "y"', ALL)).toBe(`${ALL} |= "y"`);
     expect(inEverything('{}', ALL)).toBe(ALL);

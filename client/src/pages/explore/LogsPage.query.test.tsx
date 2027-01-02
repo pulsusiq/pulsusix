@@ -717,10 +717,10 @@ describe('unit:log-page keys', () => {
 describe('unit:log-page states', () => {
   it('without a query for everything: places to choose, and the words in the box go along', async () => {
     const s = await open(undefined);
-    await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'refused' }));
-    expect(await screen.findByRole('button', { name: 'shop' })).toBeInTheDocument();
     type('slow status:502');
     await enter();
+    await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'refused' }));
+    expect(await screen.findByRole('button', { name: 'shop' })).toBeInTheDocument();
     expect(
       screen.getByText(
         'There is no query for the lines of everything. Choose a label and value below.',

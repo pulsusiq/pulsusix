@@ -97,6 +97,8 @@ describe('unit:logs-page', () => {
     const s = scriptedLogsPageApi();
     openLogs(logsUrl(), { api: s.api });
     const run = await ready();
+    fireEvent.click(screen.getByRole('button', { name: 'All logs' }));
+    await flush();
     await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'refused' }));
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Too much for the source' }),

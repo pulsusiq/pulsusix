@@ -1,5 +1,5 @@
-// unit:logs-open (T07-042, T09-030): nothing has to be chosen first. The page opens with the lines of everything, and what a
-// person does at once waits for that query.
+// unit:logs-open (T07-042, T09-030): nothing is searched until somebody asks. *All logs* is a press of its own, and a text
+// without a place waits for the query for everything.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/types';
@@ -51,12 +51,29 @@ const addText = async (text: string) => {
   fireEvent.keyDown(field, { key: 'Enter' });
   await flush();
 };
+/** The start, and *All logs* pressed. */
+const all = async (answered = true) => {
+  const s = await open(undefined, answered);
+  await press('All logs');
+  return s;
+};
+const isStart = () => screen.queryByRole('heading', { name: 'Choose where to look' }) !== null;
 const opened = async () => {
-  const s = await open(undefined);
+  const s = await all();
   await s.begins[0]?.resolve(beginAnswer());
   await answer(s);
   return s;
 };
+
+/** The same query, another time. */
+const range = async (s: Opened, from: string) => {
+  const at = new URLSearchParams(s.router.state.location.search);
+  at.set('from', from);
+  await act(() => s.router.navigate(`/t/demo/query/logql?${at.toString()}`));
+  await flush();
+};
+const link = (s: Opened, q: string) => act(() => s.router.navigate(logsUrl(q)));
+const PLAIN = '{app=~".+"}';
 
 describe('unit:logs-open', () => {
   it('a query narrows the fields: the head says of how many', async () => {
@@ -71,9 +88,124 @@ describe('unit:logs-open', () => {
     expect(head()).toBe('2 of 5');
   });
 
-  it('opens with the newest lines, the volume and the fields of everything, and says which', async () => {
+  /** Nothing was asked for but names to choose from. */
+  const searched = (s: Opened) =>
+    [s.begins, s.logs, s.volume, s.fields, s.values, s.places].map((x) => x.length);
+
+  it('opens with names to choose from and searches nothing, whatever the time', async () => {
     const s = await open(undefined);
-    expect(screen.queryByRole('heading', { name: /look/ })).toBeNull();
+    expect(isStart()).toBe(true);
+    expect(await screen.findByRole('button', { name: 'shop' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled();
+    await range(s, '2026-01-02T00:00:00.000Z');
+    await press('Refresh now');
+    setDraft('|= "x"');
+    await flush();
+    expect(isStart()).toBe(true);
+    expect(searched(s)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(queryOf(s)).toBeNull();
+  });
+
+  it('a value is chosen without the query for everything', async () => {
+    const s = await open(undefined);
+    fireEvent.click(await screen.findByRole('button', { name: 'shop' }));
+    await flush();
+    expect(queryOf(s)).toBe('{app="shop"}');
+    expect(s.begins).toHaveLength(0);
+    await press('Remove “app is shop”');
+    expect(isStart()).toBe(true);
+    expect(s.begins).toHaveLength(0);
+  });
+
+  it('All logs is a step: Undo and Back lead to the start, Redo to the lines', async () => {
+    const s = await all(false);
+    expect(box()).toHaveFocus();
+    expect(isStart()).toBe(false);
+    expect(s.logs).toHaveLength(0);
+    await s.begins[0]?.resolve(beginAnswer());
+    await flush();
+    expect(queryOf(s)).toBe(ALL);
+    await undoKey();
+    expect(isStart()).toBe(true);
+    expect(textbox()).toHaveValue('');
+    await undoKey({ shiftKey: true });
+    expect(queryOf(s)).toBe(ALL);
+    await act(() => s.router.navigate(-1));
+    await flush();
+    expect(isStart()).toBe(true);
+    // It is known by now.
+    await press('All logs');
+    expect(queryOf(s)).toBe(ALL);
+    expect(s.begins).toHaveLength(1);
+  });
+
+  it('Clear ends the waiting, and a late answer runs nothing', async () => {
+    const s = await all(false);
+    await press('Clear');
+    expect(isStart()).toBe(true);
+    await s.begins[0]?.resolve(beginAnswer());
+    await flush();
+    expect(isStart()).toBe(true);
+    expect(queryOf(s) ?? '').toBe('');
+  });
+
+  it('what is typed in the text stays when All logs runs', async () => {
+    const s = await open(undefined);
+    setDraft('{app="sh');
+    await press('All logs');
+    await s.begins[0]?.resolve(beginAnswer());
+    await flush();
+    expect(queryOf(s)).toBe(ALL);
+    expect(textbox()).toHaveValue('{app="sh');
+  });
+
+  it('a text that is withdrawn while it waits leaves the start, and nothing is asked again', async () => {
+    const s = await open(undefined);
+    type('slow');
+    await enter();
+    type('slower');
+    await s.begins[0]?.resolve(beginAnswer());
+    await flush();
+    expect(isStart()).toBe(true);
+    await range(s, '2026-01-02T00:00:00.000Z');
+    expect(s.begins).toHaveLength(1);
+    expect(s.logs).toHaveLength(0);
+  });
+
+  it('a word that may be a field runs on everything too', async () => {
+    const s = await open(undefined);
+    type('status:502');
+    await enter();
+    await s.begins[0]?.resolve(beginAnswer());
+    await answer(s);
+    await waitFor(() => {
+      expect(queryOf(s)).toBe(`${ALL} | json | status="502"`);
+    });
+  });
+
+  it('without its last filter it is the start; with another one it stays', async () => {
+    const s = await opened();
+    await addText('x');
+    await addText('y');
+    await press('Remove “contains y”');
+    expect(queryOf(s)).toBe(`${ALL} |= "x"`);
+    await press('Remove “contains x”');
+    expect(queryOf(s) ?? '').toBe('');
+    expect(isStart()).toBe(true);
+    await undoKey();
+    await undoKey();
+    await undoKey();
+    await undoKey();
+    expect(queryOf(s)).toBe(ALL);
+    // What the page has set is no filter, but to read the rest as well is asked for.
+    await press('Remove “app is not edge”');
+    expect(queryOf(s)).toBe(PLAIN);
+    await press('Remove “has app”');
+    expect(isStart()).toBe(true);
+  });
+
+  it('All logs runs the newest lines, the volume and the fields, and says which', async () => {
+    const s = await all();
     await s.begins[0]?.resolve(beginAnswer());
     expect(queryOf(s)).toBe(ALL);
     expect(textbox()).toHaveValue(ALL);
@@ -90,10 +222,8 @@ describe('unit:logs-open', () => {
         'Without edge, about 40 % of the log data: too many streams to read together.',
       ),
     ).toBeInTheDocument();
-    // Nothing of one's own to clear, and no step.
-    expect(screen.queryByRole('button', { name: 'Clear' })?.hasAttribute('disabled')).not.toBe(
-      false,
-    );
+    await press('Clear');
+    expect(isStart()).toBe(true);
   });
 
   it('a text before the query is there waits, and runs with it', async () => {
@@ -134,7 +264,7 @@ describe('unit:logs-open', () => {
     expect(box()).toHaveValue('');
   });
 
-  it('the first label takes the place of what was set, and Clear goes back to everything', async () => {
+  it('the first label takes the place of what was set, and Clear goes back to the start', async () => {
     const s = await opened();
     type('pod:x timeout');
     await enter();
@@ -143,8 +273,9 @@ describe('unit:logs-open', () => {
     runKey();
     await flush();
     await press('Clear');
-    expect(queryOf(s)).toBe(ALL);
-    expect(textbox()).toHaveValue(ALL);
+    expect(queryOf(s) ?? '').toBe('');
+    expect(textbox()).toHaveValue('');
+    expect(isStart()).toBe(true);
     expect(s.begins).toHaveLength(1);
     await undoKey();
     expect(queryOf(s)).toBe('{pod="x"} |= "timeout"');
@@ -155,10 +286,10 @@ describe('unit:logs-open', () => {
     async (typed) => {
       const s = await open(undefined);
       setDraft(typed);
-      await s.begins[0]?.resolve(beginAnswer());
-      expect(queryOf(s)).toBe(ALL);
-      expect(textbox()).toHaveValue(typed);
       await addText('y');
+      expect(textbox()).toHaveValue(typed);
+      await s.begins[0]?.resolve(beginAnswer());
+      await flush();
       const all = typed === '{}' ? ALL : `${ALL} ${typed}`;
       expect(queryOf(s)).toBe(`${all} |= "y"`);
       expect(textbox()).toHaveValue(`${all} |= "y"`);
@@ -167,7 +298,7 @@ describe('unit:logs-open', () => {
     },
   );
 
-  it('run without a place, the source’s answer has a way out; emptied, it is everything', async () => {
+  it('run without a place, the source’s answer has a way out; emptied, it is the start', async () => {
     const s = await opened();
     setDraft('|= "x"');
     runKey();
@@ -180,8 +311,8 @@ describe('unit:logs-open', () => {
     setDraft('');
     runKey();
     await flush();
-    expect(queryOf(s)).toBe(ALL);
-    expect(textbox()).toHaveValue(ALL);
+    expect(queryOf(s) ?? '').toBe('');
+    expect(isStart()).toBe(true);
   });
 
   it('another range has its own query for everything; one that was changed stays', async () => {
@@ -209,7 +340,7 @@ describe('unit:logs-open', () => {
 
   it('asks again while more follows, and takes what comes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const s = await open(undefined, false);
+    const s = await all(false);
     await s.begins[0]?.resolve(beginAnswer({ pending: true, without: [{ value: 'edge' }] }));
     expect(
       screen.getByText('Without edge: too many streams to read together.'),
@@ -226,7 +357,7 @@ describe('unit:logs-open', () => {
   });
 
   it('too late or refused: said, with another try and values to choose from', async () => {
-    const s = await open(undefined);
+    const s = await all();
     await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'slow' }));
     expect(
       screen.getByRole('heading', { name: 'The source didn’t answer in time' }),
@@ -271,18 +402,8 @@ describe('unit:logs-open', () => {
     ).toBeVisible();
   });
 
-  /** The same query, another time. */
-  const range = async (s: Opened, from: string) => {
-    const at = new URLSearchParams(s.router.state.location.search);
-    at.set('from', from);
-    await act(() => s.router.navigate(`/t/demo/query/logql?${at.toString()}`));
-    await flush();
-  };
-  const link = (s: Opened, q: string) => act(() => s.router.navigate(logsUrl(q)));
-  const PLAIN = '{app=~".+"}';
-
   it('what the person changed is never put back, though the page had it filled in once', async () => {
-    const s = await open(undefined);
+    const s = await all();
     await s.begins[0]?.resolve(beginAnswer({ text: PLAIN, without: [] }));
     await range(s, '2026-01-02T00:00:00.000Z');
     await s.begins[1]?.resolve(beginAnswer());
@@ -301,9 +422,10 @@ describe('unit:logs-open', () => {
     await range(s, '2026-01-03T00:00:00.000Z');
     await s.begins.at(-1)?.resolve(beginAnswer({ text: PLAIN, without: [] }));
     expect(queryOf(s)).toBe(ALL);
-    // Clear is the page's own again.
+    // All logs is the page's own again.
     await link(s, '{pod="x"}');
     await press('Clear');
+    await press('All logs');
     const filled = queryOf(s);
     await range(s, '2026-01-04T00:00:00.000Z');
     await s.begins.at(-1)?.resolve(beginAnswer({ text: '{pod=~".+"}', label: 'pod', without: [] }));
@@ -316,10 +438,10 @@ describe('unit:logs-open', () => {
     async (how) => {
       const s = await open(how === 'Back' ? '{app="b"}' : undefined, false);
       if (how === 'Back') await press('Clear');
+      await addText('timeout');
       await waitFor(() => {
         expect(s.begins).toHaveLength(1);
       });
-      await addText('timeout');
       type('slow');
       await enter();
       expect(screen.getByText(/^Looking for the lines of everything/)).toBeInTheDocument();
@@ -375,7 +497,7 @@ describe('unit:logs-open', () => {
 
   it('ends when the source fails, or never comes to an end, and can be asked again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const s = await open(undefined, false);
+    const s = await all(false);
     await s.begins[0]?.resolve(NONE_YET);
     await act(() => vi.advanceTimersByTimeAsync(2100));
     expect(await ask(s, (d) => d.reject(new ApiError('unavailable', 'x')))).toBe(4);

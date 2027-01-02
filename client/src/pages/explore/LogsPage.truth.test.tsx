@@ -196,14 +196,8 @@ describe('unit:log-page truth: Undo has its own steps', () => {
 
   it('presses in one go never leave the page, and Redo gives each step back once', async () => {
     const s = await open(undefined);
-    await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'refused' }));
     await act(() => s.router.navigate('/t/demo/boards'));
     await act(() => s.router.navigate('/t/demo/query/logql'));
-    // The address has no time, so it is another range with a question of its own.
-    await waitFor(() => {
-      expect(s.begins).toHaveLength(2);
-    });
-    await s.begins[1]?.resolve(beginAnswer({ text: null, label: null, reason: 'refused' }));
     await screen.findByRole('button', { name: 'shop' });
     await press('shop');
     type('one');
@@ -455,11 +449,12 @@ describe('unit:log-page truth: long names', () => {
   });
 });
 
-describe('unit:log-page truth: the places of the start', () => {
+describe('unit:log-page truth: the places when there is no query for everything', () => {
   const NAMES = ['shop', 'busy', 'quiet', 'later'];
-  /** The start page with `NAMES`, once their counts are asked for. */
+  /** The page with `NAMES` after All logs was refused, once their counts are asked for. */
   const start = async (abs?: string) => {
     const s = await open(undefined, false, abs, NAMES);
+    await press('All logs');
     await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'refused' }));
     expect(await screen.findByRole('button', { name: 'shop' })).toBeInTheDocument();
     await flush();
@@ -535,6 +530,7 @@ describe('unit:log-page truth: the places of the start', () => {
       api: s.api,
       clock,
     });
+    fireEvent.click(await screen.findByRole('button', { name: 'All logs' }));
     await waitFor(() => {
       expect(s.begins).toHaveLength(1);
     });

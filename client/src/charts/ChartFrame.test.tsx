@@ -813,6 +813,25 @@ describe('component pre-size and pending (#90)', () => {
     });
   };
 
+  it('a new canvas under it isn’t drawn: Loading, or the picture of before, until it is', () => {
+    const engine = fakeEngine();
+    renderSwitchable(engine, { fill: true, pending: LOADING });
+    resize(640, 240);
+    for (const still of [false, true]) {
+      draw(engine);
+      expect(host().dataset['frameDrawn']).toBe('true');
+      act(() => {
+        lastFrame(engine).emit('blank', { still });
+      });
+      expect(host().dataset['frameDrawn']).toBe('false');
+      expect(pendingEl() === null).toBe(still);
+    }
+    draw(engine);
+    // The next time it is Loading again.
+    resize(600, 240);
+    expect(pendingEl()).not.toBeNull();
+  });
+
   it('a re-created fill frame is sized at once', () => {
     const engine = fakeEngine();
     const o = renderSwitchable(engine, { fill: true, pending: LOADING });

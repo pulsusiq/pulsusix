@@ -33,6 +33,7 @@ import type {
   CameraKey,
   ChartEngine,
   ChartFrame,
+  DrawnEvent,
   EventMarker,
   FrameData,
   FrameEvents,
@@ -92,6 +93,7 @@ const FORWARDED: Readonly<Record<keyof FrameEvents, true>> = {
   geoMarks: true,
   wheelHint: true,
   viewFixedHint: true,
+  blank: true,
   view3d: true,
 };
 const EVENTS = Object.keys(FORWARDED) as (keyof FrameEvents)[];
@@ -286,6 +288,8 @@ class RoutingFrame implements ChartFrame {
   /** The last hover forwarded from the bound frame was not null. */
   private hoverShown = false;
   private readonly created: Element[] = [];
+  /** A copy of the picture of before, over a canvas with nothing on it yet. */
+  private still: HTMLCanvasElement | null = null;
   private observer: MutationObserver | null = null;
   /** The engine failed this frame (`failed`): it never goes back to the engine (plan §3.5). */
   private frameFailed = false;
@@ -328,6 +332,7 @@ class RoutingFrame implements ChartFrame {
         return;
       }
       // The kind swap: Canvas 2D on a fresh canvas, without a notice.
+      this.dropStill();
       this.swapOut();
       this.bindCanvas2d(this.freshCanvas());
       return;
@@ -389,6 +394,8 @@ class RoutingFrame implements ChartFrame {
       return;
     }
     if (this.mode === 'bound' && this.on2d && this.engineKind(spec) && this.usable()) {
+      // The same chart: what shows stays until the engine has drawn, which on a slow device takes seconds.
+      this.keepStill();
       this.rebind(b);
     }
   }
@@ -401,6 +408,29 @@ class RoutingFrame implements ChartFrame {
     const fresh = this.freshCanvas();
     this.swapOut();
     this.bindWasm(b, fresh);
+  }
+
+  /** Copies the live canvas over the one that comes: disposing of its frame clears it. */
+  private keepStill(): void {
+    const { live } = this;
+    if (live.width === 0 || live.height === 0) return;
+    const still = document.createElement('canvas');
+    still.width = live.width;
+    still.height = live.height;
+    const ctx = still.getContext('2d');
+    if (ctx === null) return;
+    ctx.drawImage(live, 0, 0);
+    still.className = live.className;
+    // Retired as well: it is no canvas that anybody draws on.
+    still.setAttribute('data-retired', '');
+    still.setAttribute('data-still', '');
+    still.setAttribute('aria-hidden', 'true');
+    this.still = still;
+  }
+
+  private dropStill(): void {
+    this.still?.remove();
+    this.still = null;
   }
 
   /** Unbinds for a swap: the frame's hover goes with it, once. */
@@ -490,6 +520,7 @@ class RoutingFrame implements ChartFrame {
     this.stopBootWait();
     this.original.parentElement?.removeAttribute('data-engine-reason');
     this.mode = 'disposed';
+    this.dropStill();
     this.unbind();
     this.observer?.disconnect();
     this.observer = null;
@@ -511,6 +542,11 @@ class RoutingFrame implements ChartFrame {
     }
   }
 
+  private isOfSize({ cssWidth, cssHeight }: DrawnEvent): boolean {
+    const [w, h] = this.state.size ?? [];
+    return cssWidth === w && cssHeight === h;
+  }
+
   /** Attaches `frame` and replays the state into it, in order (plan §3.5). */
   private attach(frame: ChartFrame): void {
     this.inner = frame;
@@ -519,6 +555,7 @@ class RoutingFrame implements ChartFrame {
       this.innerOffs.push(
         frame.on(e, (ev) => {
           if (e === 'hover') this.hoverShown = ev !== null;
+          if (e === 'drawn' && this.isOfSize(ev as DrawnEvent)) this.dropStill();
           this.emit(e, ev);
         }),
       );
@@ -647,6 +684,8 @@ class RoutingFrame implements ChartFrame {
         attributeFilter: ['aria-label', 'class'],
       });
     }
+    if (this.still !== null) fresh.after(this.still);
+    this.emit('blank', { still: this.still !== null });
     return fresh;
   }
 

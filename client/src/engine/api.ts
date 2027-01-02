@@ -1225,6 +1225,11 @@ export interface FrameEvents {
    * shows "View is fixed in Waterfall" for 1 s.
    */
   viewFixedHint: null;
+  /**
+   * The frame goes on on a new canvas, which is blank until `drawn`. `still`: a copy of the picture of before lies over it
+   * until then.
+   */
+  blank: { readonly still: boolean };
   /** The frame's 3D view (ADR-0044): on bind, and as the morph and the view change. */
   view3d: View3dState;
 }

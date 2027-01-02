@@ -1329,6 +1329,7 @@ function ChartFrameBody({
       setView3d(NO_3D);
       frameRef.current = null;
       canvasRef.current = null;
+      setStill(false);
       setDrawnTo(false, false);
     };
   }, [

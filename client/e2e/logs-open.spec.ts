@@ -1,6 +1,6 @@
 /**
- * The LogQL page without a query (T07-042, T09-030): nothing has to be chosen first. On the stub, whose made-up source has one
- * service with too many streams; what is done before the query for everything is there, against the server.
+ * The LogQL page without a query (T07-042, T09-030): nothing is searched until somebody asks. On the stub, whose made-up source
+ * has one service with too many streams; what is asked for and when, against the server.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { HTTP_BFF, NEEDS_BFF, PREVIEW } from './bff.ts';
@@ -11,12 +11,15 @@ const WITHOUT = 'Without edge, about 40 % of the log data: too many streams to r
 const q = (page: Page) => searchOf(page)['q'];
 const rows = (page: Page) =>
   page.getByRole('list', { name: 'Log lines' }).locator('[data-log-row]');
+const all = (page: Page) => page.getByRole('button', { name: 'All logs' });
+const start = (page: Page) => page.getByRole('heading', { name: 'Choose where to look' });
+const wide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
 /** The empty row, which is always there. */
 const add = (page: Page) => page.locator('input[data-line-new]');
 
 test.describe('e2e:logs-open', () => {
   for (const width of [1440, 390])
-    test(`at ${String(width)} px: the newest lines at once, texts, a label, Clear, an alert`, async ({
+    test(`at ${String(width)} px: the start, all logs, texts, a label, Clear, an alert`, async ({
       page,
     }) => {
       await page.addInitScript(() => {
@@ -24,6 +27,13 @@ test.describe('e2e:logs-open', () => {
       });
       await page.setViewportSize({ width, height: 844 });
       await open(page, '/t/demo/query/logql');
+      await expect(start(page)).toBeVisible();
+      await expect(page.locator('[data-log-places] li button').first()).toBeVisible();
+      await expect(rows(page)).toHaveCount(0);
+      expect(q(page)).toBeUndefined();
+      await animationsDone(page);
+      expect(await wide(page)).toBeLessThanOrEqual(width);
+      await all(page).click();
       await expect(rows(page).first()).toBeVisible();
       await expect.poll(() => q(page)).toBe(ALL);
       await expect(page.getByRole('textbox', { name: 'LogQL query' })).toHaveText(ALL);
@@ -32,9 +42,7 @@ test.describe('e2e:logs-open', () => {
       await expect(page.getByText(WITHOUT)).toBeVisible();
       await animationsDone(page);
       expect(await axeSerious(page)).toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-        width,
-      );
+      expect(await wide(page)).toBeLessThanOrEqual(width);
 
       await add(page).click();
       await page.keyboard.type('timeout');
@@ -46,7 +54,9 @@ test.describe('e2e:logs-open', () => {
       await expect.poll(() => q(page)).toBe('{pod="stub-1"} |= "timeout" |= "slow"');
       await expect(page.getByText(WITHOUT)).toHaveCount(0);
       await page.getByRole('button', { name: 'Clear', exact: true }).click();
-      await expect.poll(() => q(page)).toBe(ALL);
+      await expect(start(page)).toBeVisible();
+      expect(q(page) ?? '').toBe('');
+      await all(page).click();
       await expect(page.getByText(WITHOUT)).toBeVisible();
       await page.getByRole('button', { name: 'Create alert' }).click();
       await expect.poll(() => new URL(page.url()).pathname).toBe('/t/demo/alerts/rules/new');
@@ -57,7 +67,7 @@ test.describe('e2e:logs-open', () => {
 test.describe('e2e:logs-open looks', () => {
   for (const theme of ['dark', 'light'] as const)
     for (const width of [1440, 390])
-      test(`${theme}, ${String(width)} px: no focus is taken, what it is about is told, the fields filter`, async ({
+      test(`${theme}, ${String(width)} px: no focus is taken or lost, what it is about is told, the fields filter`, async ({
         page,
       }) => {
         await page.addInitScript((t) => {
@@ -66,9 +76,26 @@ test.describe('e2e:logs-open looks', () => {
         }, theme);
         await page.setViewportSize({ width, height: 844 });
         await open(page, '/t/demo/query/logql');
+        await expect(page.locator('[data-log-places] li button').first()).toBeVisible();
+        expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
+        await animationsDone(page);
+        expect(await axeSerious(page)).toEqual([]);
+        await page.screenshot({ path: test.info().outputPath('start.png') });
+        // From the text of the query the next stop below it.
+        const box = page.getByRole('combobox', { name: 'Search the logs' });
+        await page.keyboard.press('/');
+        await expect(box).toBeFocused();
+        for (
+          let i = 0;
+          i < 15 && !(await all(page).evaluate((e) => e === document.activeElement));
+          i++
+        )
+          await page.keyboard.press('Tab');
+        await expect(all(page)).toBeFocused();
+        await page.keyboard.press('Enter');
         await expect(rows(page).first()).toBeVisible();
         await expect.poll(() => q(page)).toBe(ALL);
-        expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
+        await expect(box).toBeFocused();
         // The hint of the pointer is there for a screen reader too, and how many lines there are is said.
         const card = page.locator('section[data-lines]');
         await expect(card).toContainText('Others may exist. The source can’t say.');
@@ -92,6 +119,25 @@ test.describe('e2e:logs-open looks', () => {
 test.describe('e2e:logs-open waits', () => {
   test.skip(PREVIEW, NEEDS_BFF);
   test.use({ baseURL: HTTP_BFF });
+
+  test('the start asks for names only, also for another time and on a refresh', async ({
+    page,
+  }) => {
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      const { pathname } = new URL(r.url());
+      if (pathname.startsWith('/api/dash/v1/query/logql/')) asked.push(pathname.slice(25));
+    });
+    await open(page, '/t/demo/query/logql?from=now-1h&to=now&refresh=off');
+    await expect(page.locator('[data-log-places] li button').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Refresh now' }).click();
+    await page.getByRole('radiogroup', { name: 'Quick range' }).getByRole('radio').last().click();
+    await expect(page.locator('[data-log-places] li button').first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(asked.filter((p) => !p.startsWith('label'))).toEqual([]);
+    await all(page).click();
+    await expect.poll(() => asked).toEqual(expect.arrayContaining(['begin', 'range', 'volume']));
+  });
 
   test('a text written before the query is there runs with it', async ({ page }) => {
     let answer = () => {};

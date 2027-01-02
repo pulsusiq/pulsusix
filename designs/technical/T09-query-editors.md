@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Review |
-| **Version** | 1.59-rc · 2027-01-02 |
+| **Version** | 1.60-rc · 2027-01-02 |
 | **Milestone** | M-UI1 (PromQL editor, errors on run, completion, explain, controls beside the text, auto-vis hint; LogQL validation on run and label/value completion for LogQL panels) → M-UI2 (pre-run positioned diagnostics and formatting from the WASM parser crates (SRF-078), LogQL detected fields, LogQL ⌘K detection, TraceQL, profile selectors, ⌘K detection for all four, history) → M-UI4 (alert-rule editor, AI explain/generate, virtual-source diagnostics) → M-UI5 (Board variables UI, LogQL/TraceQL builders) |
 | **Related ADRs** | [ADR-0014](../adr/0014-typescript-react-web-client.md), [ADR-0015](../adr/0015-go-bff.md) (supersede ADR-0001, ADR-0002 and ADR-0004), [ADR-0012](../adr/0012-derived-state-in-postgres.md), [ADR-0018](../adr/0018-query-language-modules.md), [ADR-0021](../adr/0021-query-planning-is-server-side.md) |
 | **Source draft** | plans/tech/T09-query-editors.md (not tracked) |
@@ -88,7 +88,7 @@ licence-compatible, and R17 (permissive syntax crates) drops to *nice-to-have*.
 | [SRF-084](../product/04-surfaces.md#srf-084--traces-without-their-language) | §4.11, T09-023, T09-024, T09-025 | `unit:traceql-chips`, `prop:traceql-roundtrip`, `unit:traceql-meaning`, `unit:traces-find`, `unit:traces-find-page`, `e2e:traces-find`: every task without typing a character of the language |
 | [SRF-093](../product/04-surfaces.md#srf-093--the-query-pages-work-alike) | §4.12 | `unit:query-frame`, `e2e:query-frame`: folding, keys, the sheet of a narrow window, a board's filters; `unit:lists-width`: the width of the lists; `unit:query-switch`, `e2e:query-switch`: the switch and the order of the actions on each page, at every width; the tasks on logs and traces are owed |
 | [VL-030](../product/08-visual-language.md#vl-030--a-colour-for-each-kind-of-thing-in-a-query) | §4.8, §4.9 | `unit:query-token-contrast`: text and icons in both themes; `golden:prom-page` |
-| [SRF-081](../product/04-surfaces.md#srf-081--one-box-for-words-fields-and-queries) | §4.10, T09-018, T09-019, T09-027, T09-029, T09-030 | `unit:logs-open`, `unit:logql-everything`, `e2e:logs-open`: nothing has to be chosen first; `unit:line-texts`, `prop:line-texts`, `unit:line-faults`, `unit:log-line-texts`, `e2e:log-line-texts`: text in the lines; `unit:log-page` and `e2e:log-page` (the page); `unit:logql-reader` and `prop:logql-reader`: words, fields, addresses, times and names that are no field are taken as §4.10 says; any text is read whole; an edit changes nothing outside its stretches; `unit:logql-count`, `prop:logql-count`: counts are read and changed by the same presses |
+| [SRF-081](../product/04-surfaces.md#srf-081--one-box-for-words-fields-and-queries) | §4.10, T09-018, T09-019, T09-027, T09-029, T09-030 | `unit:logs-open`, `unit:logql-everything`, `e2e:logs-open`: nothing is searched until somebody asks; `unit:line-texts`, `prop:line-texts`, `unit:line-faults`, `unit:log-line-texts`, `e2e:log-line-texts`: text in the lines; `unit:log-page` and `e2e:log-page` (the page); `unit:logql-reader` and `prop:logql-reader`: words, fields, addresses, times and names that are no field are taken as §4.10 says; any text is read whole; an edit changes nothing outside its stretches; `unit:logql-count`, `prop:logql-count`: counts are read and changed by the same presses |
 | [SRF-030](../product/04-surfaces.md#srf-030--metrics-auto-vis-and-multiple-queries) | §4.6 (`VisHint`), §5.1 (multiple editors, A/B refs) | `e2e:metrics-autovis`: a histogram metric shows a heatmap; queries A, B and `A / B` show overlaid or as small multiples (T07 co-owns expression evaluation); §4.9 for the PromQL page: `unit:prom-several`, `unit:compare-run`, `e2e:prom-page-several` |
 | [SRF-031](../product/04-surfaces.md#srf-031--metric-browser-and-series-table) | §4.4 (metric browser source: names, type, cardinality, label value counts) | `itest:suggest-metric-browser`: `http_` lists matching metrics with type and series count; labels for the selection list value counts |
 | [SRF-032](../product/04-surfaces.md#srf-032--cardinality-explorer) | §4.4 (`kind: cardinality`) | `itest:suggest-cardinality`: a seeded metric with 3.2k series, 2.9k from `pod`, returns `pod` as the largest entry with its count |
@@ -759,14 +759,16 @@ each that runs is one step of Undo.
 
 Tests: `unit:line-texts`, `prop:line-texts`, `unit:line-faults`, `unit:log-line-texts`, `unit:line-parts`, `unit:matcher`, `prop:matcher`, `e2e:log-line-texts`.
 
-#### T09-030 — Nothing has to be chosen first
-**MUST** — The log page MUST open with the newest lines of everything (T07-042), their volume and fields, and show the query that runs. It MUST NOT ask for a service or label first as long as the source can answer without.
+#### T09-030 — Nothing is searched until somebody asks
+**MUST** — Without a query the log page MUST search nothing: no query for everything (T07-042), lines, volume, fields or counts, whatever the time range or a refresh. It reads only the names of labels and the values of one, offers these to choose from, and has *All logs* as its first choice. That MUST run the newest lines of everything, and the page MUST show the query that runs.
 
-1. What a person does before that query is there MUST wait for it and then run with it, unless they have changed it since. A text that they typed stays. It MUST NOT run on another query that came in between.
-2. Texts, words and conditions are added to it. The first *is* on a label MUST take the place of what was set for the person; nothing else does. *Clear*, and an edit that takes the last label away, lead back to it. It is no step of its own for Undo.
-3. A query without a label that has a value (`|= "x"`, `{}`, an empty text) MUST stay as typed until the person edits it. An edit puts the query for everything in, and Undo has what was typed.
-4. Another range, label filter or tenant has its own. It takes the place only of what the page filled in by itself and nobody has touched, not of the same text typed, linked or saved.
-5. What it leaves out, and that there are lines without its label, MUST be said at the lines, and what it leaves out in an alert that is made of it. When there is none the page MUST say why, and offer labels and values.
+1. *All logs* is a step: Undo and Back lead to the start. What is typed in the text and hasn't run stays there.
+2. A text, word or condition without a label MUST wait for the query for everything and then run with it, unless the person has changed it since. It MUST NOT run on another query that came in between.
+3. Texts, words and conditions are added to that query. The first *is* on a label MUST take the place of what was set for the person; nothing else does. An edit that takes the last label away puts it in when another filter is left.
+4. *Clear*, and an edit after which no filter is left, MUST lead to the start. To take away only what the query for everything leaves out asks for more, and runs.
+5. A query without a label that has a value (`|= "x"`, `{}`) MUST stay as typed until the person edits it. An edit puts the query for everything in, and Undo has what was typed.
+6. Another range, label filter or tenant has its own query for everything. It takes the place only of what the page filled in by itself and nobody has touched, not of the same text typed, linked or saved.
+7. What it leaves out, and that there are lines without its label, MUST be said at the lines, and what it leaves out in an alert that is made of it. When there is none the page MUST say why, and offer labels and values.
 
 Tests: `unit:logs-open`, `unit:logql-everything`, `e2e:logs-open`.
 
@@ -1107,3 +1109,4 @@ revived if a non-AGPL edition is planned (D3, R17).
 | 1.57-rc | 2027-01-01 | T09-029: the texts are chips, one row is open; what is found out of sight isn't shown a second time. §4.12: the width of the lists, the room of what is asked |
 | 1.58-rc | 2027-01-02 | §4.9: many series aren't put together by themselves; the highest show (T07-043) |
 | 1.59-rc | 2027-01-02 | §4.9: what has an average |
+| 1.60-rc | 2027-01-02 | T09-030: without a query nothing is searched; *All logs* is a choice of its own, and Clear and the last filter lead back to the start |

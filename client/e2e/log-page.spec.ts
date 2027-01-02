@@ -191,6 +191,7 @@ test.describe('e2e:log-page', () => {
       await expect(rows(page)).toHaveCount(30);
       expect(await violations(page)).toEqual([]);
       await open(page, '/t/demo/query/logql');
+      await page.getByRole('button', { name: 'All logs' }).click();
       await expect(rows(page)).toHaveCount(30);
       expect(await violations(page)).toEqual([]);
     });
@@ -235,6 +236,7 @@ test.describe('e2e:log-page', () => {
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
     await open(page, '/t/demo/query/logql');
+    await page.getByRole('button', { name: 'All logs' }).click();
     await expect(rows(page).first()).toBeVisible();
     expect(
       await page.evaluate(() =>
@@ -283,6 +285,7 @@ test.describe('e2e:log-page no lines', () => {
     });
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, '/t/demo/query/logql');
+    await page.getByRole('button', { name: 'All logs' }).click();
     const place = page.locator('[data-log-places] li button').first();
     const name = place.locator('span').first();
     await expect(place).toBeVisible();

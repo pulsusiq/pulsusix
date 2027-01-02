@@ -32,10 +32,12 @@ import { tl } from '../../../i18n/messages.logPage';
 import { Button } from '../../../kit/Button';
 import { cx } from '../../../kit/cx';
 import { Icon } from '../../../kit/Icon';
+import { Section } from '../../../kit/Section';
 import { Select } from '../../../kit/Select';
 import { AnchoredTooltip } from '../../../kit/Tooltip';
 import { useTimeZone } from '../../../state/timeZone';
 import { motion } from '../../../styles/tokens';
+import { HUES } from '../browse/hues';
 import styles from './LogStates.module.css';
 
 /** Places listed at once; the field finds the others. */
@@ -92,158 +94,159 @@ export function Places(p: PlacesProps): JSX.Element {
   const why = p.why === 'refused' || p.why === 'slow' ? p.why : 'failed';
   const title = refused ? 'place.refused' : isStart ? 'start.title' : (`every.${why}` as const);
   return (
-    <section
-      className={cx(styles['places'])}
+    <Section
+      hue={HUES.label}
+      isPadded
+      title={none ? tl('place.empty') : tl(title)}
       data-log-places=""
-      data-refused={refused ? '' : undefined}
-    >
-      <header className={cx(styles['head'])}>
-        {refused && <Icon name="info" className={cx(styles['warn'])} />}
-        <h2>{none ? tl('place.empty') : tl(title)}</h2>
-        <p>
-          {none
-            ? tl('place.empty.detail')
-            : refused
-              ? tl('place.refused.detail', { label: word })
-              : isStart
-                ? tl('start.detail')
-                : tl(why === 'refused' ? 'every.refused.detail' : 'every.failed.detail')}
-        </p>
-      </header>
-      {isStart && !none && (
-        <div className={cx(styles['row'])}>
+      actions={
+        none || refused ? null : isStart ? (
           <Button variant="primary" onPress={onAll}>
             {tl('start.all')}
           </Button>
-        </div>
-      )}
-      {(p.leaveOut !== null || (!refused && !isStart && !none && why !== 'refused')) && (
-        <div className={cx(styles['row'])}>
-          {p.leaveOut !== null && (
-            <Button variant="primary" onPress={p.leaveOut.onPress}>
-              {tl('every.leaveOut', { values: p.leaveOut.values })}
-            </Button>
-          )}
-          {!refused && why !== 'refused' && (
+        ) : (
+          why !== 'refused' && (
             <Button variant="primary" onPress={p.onAgain}>
               {tl('every.again')}
             </Button>
-          )}
-        </div>
-      )}
-      {failed && (
-        <p role="alert" className={cx(styles['row'])}>
-          {tl('place.failed')}
-          <Button
-            onPress={() => {
-              if (labels.failed) labels.retry();
-              else values.retry();
-            }}
-          >
-            {tl('fields.retry')}
-          </Button>
+          )
+        )
+      }
+    >
+      <div className={cx(styles['places'])}>
+        <p className={cx(styles['about'])}>
+          {refused && <Icon name="info" className={cx(styles['warn'])} />}
+          <span>
+            {none
+              ? tl('place.empty.detail')
+              : refused
+                ? tl('place.refused.detail', { label: word })
+                : isStart
+                  ? tl('start.detail')
+                  : tl(why === 'refused' ? 'every.refused.detail' : 'every.failed.detail')}
+          </span>
         </p>
-      )}
-      {none && p.longer !== null && (
-        <div className={cx(styles['row'])}>
-          <Button onPress={p.longer.onPress}>{p.longer.label}</Button>
-        </div>
-      )}
-      {loading && (
-        <>
-          <p role="status" className={cx(styles['srOnly'])}>
-            {tl('place.loading')}
-          </p>
-          <div aria-hidden="true" className={cx(styles['grid'])} data-skeleton="">
-            {Array.from({ length: 24 }, (_, k) => (
-              <i key={k} className={cx(styles['ghost'])} />
-            ))}
+        {p.leaveOut !== null && (
+          <div className={cx(styles['row'])}>
+            <Button variant="primary" onPress={p.leaveOut.onPress}>
+              {tl('every.leaveOut', { values: p.leaveOut.values })}
+            </Button>
           </div>
-        </>
-      )}
-      {!failed && !loading && !none && label !== null && (
-        <>
-          <div className={cx(styles['over'])}>
-            {names.length > 1 && (
-              <Select
-                label={tl('place.label')}
-                hideLabel
-                value={label}
-                options={names.map((id) => ({ id, label: id }))}
-                onChange={(id) => {
-                  setChosen(id);
-                  setFind('');
-                }}
-              />
-            )}
-            {(values.values?.length ?? 0) > 12 && (
-              <label htmlFor={findId} className={cx(styles['find'])}>
-                <Icon name="filter" />
-                <span className={cx(styles['srOnly'])}>{tl('place.find', { label: word })}</span>
-                <input
-                  id={findId}
-                  type="search"
-                  value={find}
-                  placeholder={tl('place.find', { label: word })}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(e) => {
-                    setFind(e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    const [first] = found;
-                    if (e.key === 'Enter' && typed !== '' && first !== undefined)
-                      p.onChoose(label, first);
+        )}
+        {failed && (
+          <p role="alert" className={cx(styles['row'])}>
+            {tl('place.failed')}
+            <Button
+              onPress={() => {
+                if (labels.failed) labels.retry();
+                else values.retry();
+              }}
+            >
+              {tl('fields.retry')}
+            </Button>
+          </p>
+        )}
+        {none && p.longer !== null && (
+          <div className={cx(styles['row'])}>
+            <Button onPress={p.longer.onPress}>{p.longer.label}</Button>
+          </div>
+        )}
+        {loading && (
+          <>
+            <p role="status" className={cx(styles['srOnly'])}>
+              {tl('place.loading')}
+            </p>
+            <div aria-hidden="true" className={cx(styles['grid'])} data-skeleton="">
+              {Array.from({ length: 24 }, (_, k) => (
+                <i key={k} className={cx(styles['ghost'])} />
+              ))}
+            </div>
+          </>
+        )}
+        {!failed && !loading && !none && label !== null && (
+          <>
+            <div className={cx(styles['over'])}>
+              {names.length > 1 && (
+                <Select
+                  label={tl('place.label')}
+                  hideLabel
+                  value={label}
+                  options={names.map((id) => ({ id, label: id }))}
+                  onChange={(id) => {
+                    setChosen(id);
+                    setFind('');
                   }}
                 />
-              </label>
-            )}
-            {(counts.places !== null || counts.failed || counts.tooLong) && (
-              <p className={cx(styles['quiet'], styles['key'])}>
-                {counts.oldAsOf !== null
-                  ? tl('place.counts.old', {
-                      time: formatMoment(counts.oldAsOf, ask.window.toMs, timeZone),
-                    })
-                  : tl(
-                      counts.tooLong
-                        ? 'place.counts.tooLong'
-                        : counts.failed
-                          ? 'place.counts.failed'
-                          : 'place.counts',
-                    )}
-              </p>
-            )}
-          </div>
-          {found.length === 0 ? (
-            <p className={cx(styles['quiet'])}>{tl('place.none', { label: word, q: find })}</p>
-          ) : (
-            <ul className={cx(styles['grid'])} aria-label={tl('place.list', { label: word })}>
-              {found.slice(0, MOST_PLACES).map((v) => (
-                <li key={v}>
-                  <button
-                    type="button"
-                    className={cx(styles['place'])}
-                    {...(counts.places === null
-                      ? {}
-                      : hint.on(sayCount(counts.places.get(v)).whole))}
-                    onClick={() => {
-                      p.onChoose(label, v);
+              )}
+              {(values.values?.length ?? 0) > 12 && (
+                <label htmlFor={findId} className={cx(styles['find'])}>
+                  <Icon name="filter" />
+                  <span className={cx(styles['srOnly'])}>{tl('place.find', { label: word })}</span>
+                  <input
+                    id={findId}
+                    type="search"
+                    value={find}
+                    placeholder={tl('place.find', { label: word })}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => {
+                      setFind(e.target.value);
                     }}
-                  >
-                    <span className={cx(styles['name'])}>{v}</span>
-                    {counts.places !== null && <Count of={counts.places.get(v)} />}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {found.length > MOST_PLACES && (
-            <p className={cx(styles['quiet'])}>{tl('place.more', { n: MOST_PLACES })}</p>
-          )}
-          {hint.shown}
-        </>
-      )}
-    </section>
+                    onKeyDown={(e) => {
+                      const [first] = found;
+                      if (e.key === 'Enter' && typed !== '' && first !== undefined)
+                        p.onChoose(label, first);
+                    }}
+                  />
+                </label>
+              )}
+              {(counts.places !== null || counts.failed || counts.tooLong) && (
+                <p className={cx(styles['quiet'], styles['key'])}>
+                  {counts.oldAsOf !== null
+                    ? tl('place.counts.old', {
+                        time: formatMoment(counts.oldAsOf, ask.window.toMs, timeZone),
+                      })
+                    : tl(
+                        counts.tooLong
+                          ? 'place.counts.tooLong'
+                          : counts.failed
+                            ? 'place.counts.failed'
+                            : 'place.counts',
+                      )}
+                </p>
+              )}
+            </div>
+            {found.length === 0 ? (
+              <p className={cx(styles['quiet'])}>{tl('place.none', { label: word, q: find })}</p>
+            ) : (
+              <ul className={cx(styles['grid'])} aria-label={tl('place.list', { label: word })}>
+                {found.slice(0, MOST_PLACES).map((v) => (
+                  <li key={v}>
+                    <button
+                      type="button"
+                      className={cx(styles['place'])}
+                      {...(counts.places === null
+                        ? {}
+                        : hint.on(sayCount(counts.places.get(v)).whole))}
+                      onClick={() => {
+                        p.onChoose(label, v);
+                      }}
+                    >
+                      <span className={cx(styles['name'])}>{v}</span>
+                      {counts.places !== null && <Count of={counts.places.get(v)} />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {found.length > MOST_PLACES && (
+              <p className={cx(styles['quiet'])}>{tl('place.more', { n: MOST_PLACES })}</p>
+            )}
+            {hint.shown}
+          </>
+        )}
+      </div>
+    </Section>
   );
 }
 

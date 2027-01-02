@@ -52,7 +52,8 @@ export const logQueryMessages = {
   unknownNear: 'There is no field {field}. Did you mean {near}?',
   unknownInSample: 'No field {field} was found in the lines looked at. Did you mean {near}?',
   valueMissing: 'Which {field}? Write a value after the colon.',
-  fieldsMissing: 'The fields aren’t known yet, so {field} can’t be looked up.',
+  fieldsMissing:
+    'The fields couldn’t be looked up, so nobody knows whether {field} is one. Press Enter to try again.',
   textAddress: '“{text}” is searched for as text: it is an address or a path.',
   textNear: '“{text}” is searched for as text: there is no field {field}. Did you mean {near}?',
   textNearInSample:
@@ -61,6 +62,8 @@ export const logQueryMessages = {
   conflict: '“{text}” isn’t used: with the rest of the box no line could pass.',
   notRange: '“{text}” isn’t used. Write {instead}: lines without {field} have neither.',
   textNoField: '“{text}” is searched for as text: there is no field {field}.',
+  textNoFieldInSample:
+    '“{text}” is searched for as text: no field {field} was found in the lines looked at.',
   textNoNumber: '“{text}” is searched for as text: {field} can’t be compared with that.',
 } as const;
 

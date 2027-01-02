@@ -117,14 +117,14 @@ describe('unit:query-switch the order of the actions', () => {
       expect(main.getByRole('button', { name: 'Undo' })).toBeDisabled();
     });
 
-  it('Clear on the logs page goes back to everything, and Undo brings the query back', async () => {
+  it('Clear on the logs page goes back to the start, and Undo brings the query back', async () => {
     const { router } = renderApp(
       `/t/demo/query/logql?${TIME}&q=${encodeURIComponent('{service_name="stub"}')}`,
     );
     const q = () => new URLSearchParams(router.state.location.search).get('q') ?? '';
     fireEvent.click(await screen.findByRole('button', { name: 'Clear' }));
     await waitFor(() => {
-      expect(q()).toBe(EVERYTHING);
+      expect(q()).toBe('');
     });
     // The address is there before the page is drawn.
     await waitFor(() => {

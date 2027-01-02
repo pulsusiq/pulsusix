@@ -1189,7 +1189,7 @@ on the PromQL routes every error raised after planning carries `planned`
 | data scope not the full tenant | 403 | `scope_denied` | `data scopes are not supported yet` | — |
 | a log route's `cursor` that does not decode, or whose position lies outside its own window | 400 | `invalid` | `cursor is not a cursor of this route` | `fields: [{pointer: "/cursor", message_key: "cursor.invalid"}]` |
 | a valid `cursor` of another query, direction, `from` or `to` | 400 | `invalid` | `cursor belongs to another query, direction or time range` | `fields: [{pointer: "/cursor", message_key: "cursor.mismatch"}]` |
-| reserved selector | 400 | `virtual_unsupported` | `<name> is a reserved Pulsus Dash name and is not supported yet (it may appear only inside a string)` | `fields: [{pointer: "/query", "/match/<i>" or "/metric", message_key: "query.reserved"}]`; `hint.reserved` |
+| reserved selector | 400 | `virtual_unsupported` | `<name> is a reserved PulsusIX name and is not supported yet (it may appear only inside a string)` | `fields: [{pointer: "/query", "/match/<i>" or "/metric", message_key: "query.reserved"}]`; `hint.reserved` |
 
 `query_id` is set whenever PulsusDB returned an accepted query id. Other status texts of PulsusDB
 (5xx bodies, unknown `errorType`) are never returned.

@@ -38,8 +38,8 @@ test.describe('e2e:bff-http-shell', () => {
     const menu = page.getByRole('menu', { name: 'LU, user menu: Local user', exact: true });
     await menu.waitFor();
     await expect(menu.getByRole('menuitem', { name: 'Sign out' })).toHaveCount(0);
-    await menu.getByRole('menuitem', { name: 'About Pulsus Dash' }).click();
-    const about = page.getByRole('dialog', { name: 'About Pulsus Dash' });
+    await menu.getByRole('menuitem', { name: 'About PulsusIX' }).click();
+    const about = page.getByRole('dialog', { name: 'About PulsusIX' });
     await expect(about.getByText(`Server version ${E2E_VERSION}`)).toBeVisible();
     expect(errors).toEqual([]);
   });

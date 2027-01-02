@@ -14,9 +14,9 @@ import {
   isName,
   isRange,
   isTop,
+  labelsOf,
   looksAtErrors,
   measureOf,
-  NO_FIELD,
   readCount,
   type CountReading,
   type Grouping,
@@ -134,7 +134,10 @@ const fnOf = (m: Measure): string => (ofNumber(m) ? NUMBERS[m.of] : COUNTS[m.of]
 const at = (place: number, insert: string): Splice => ({ from: place, to: place, insert });
 const cut = (from: number, to: number): Splice => ({ from, to, insert: '' });
 const keepText = (names: readonly string[]) =>
-  ` | keep ${names.length === 0 ? NO_FIELD : names.join(', ')}`;
+  names.length === 0 ? '' : ` | keep ${names.join(', ')}`;
+/** What `keep` leaves of lines for these groups: without any, the selector's first label, so that they are few series inside the sum. */
+const keptOf = (part: Part, names: readonly string[]): readonly string[] =>
+  names.length > 0 ? names : labelsOf(part.lines).slice(0, 1);
 const byText = (names: readonly string[]) =>
   names.length === 0 ? '' : ` by (${names.join(', ')}) `;
 
@@ -162,11 +165,10 @@ interface Ending {
 
 /** The stages before the range, for a function over these lines. `names`: null when nothing says what the curves are of. */
 function endingOf(part: Part, names: readonly string[] | null, m: Measure): Ending {
-  const { stages } = part.lines;
-  const { stay } = errorsOf(stages);
+  const { stay, risks } = errorsOf(part.lines.stages);
   if (!ofNumber(m)) {
-    // With any stage the lines may have fields of their own, each a series for the source to add up.
-    const keep = stages.length === 0 || names === null ? '' : keepText(names);
+    // What can fail may also give the lines fields of their own, each a series for the source to add up.
+    const keep = risks === 0 || names === null ? '' : keepText(keptOf(part, names));
     const drop = stay || keep !== '' ? DROP : '';
     return { text: drop + keep, own: count(drop, keep) };
   }
@@ -197,13 +199,13 @@ class Counter {
     const text = typeof query === 'string' ? query : query.text;
     if (typeof query === 'string') {
       this.#r = readCount(text);
-      const guard = this.#r.parts[0]?.guard;
+      const [part] = this.#r.parts;
+      const guard = part?.guard;
       this.added = [];
       this.set = NOTHING;
       this.made = {
         own: guard ? count(textOf(text, guard.drop), textOf(text, guard.keep)) : 0,
-        // No person writes this name.
-        typed: guard !== null && guard?.keep?.names.includes(NO_FIELD) !== true,
+        typed: part !== undefined && guard !== null && !isWritten(text, part),
         fields: {},
       };
     } else {
@@ -323,14 +325,23 @@ class Counter {
     const { stay, risks } = errorsOf(now.lines.stages);
     // Dropping the errors would bring back the lines that were left out for them.
     if (leavesOut(part)) return;
-    if (stay && (!before.stay || risks > before.risks)) this.#protect(now, names);
+    const { guard, number } = now;
+    if (guard !== null && number === null && risks === 0 && !this.made.typed) {
+      this.#apply([cut(endOf(now), guard.to)], 0);
+    } else if (guard?.keep && number === null) {
+      // The selector may have lost the one label.
+      const isGone = !labelsOf(now.lines).includes(guard.keep.names[0] ?? '');
+      if (names?.length === 0 && isGone) this.#apply(this.#keep(guard.keep, keptOf(now, [])));
+    } else if (risks > before.risks || (stay && !before.stay)) this.#protect(now, names, stay);
   }
 
   /** There can be lines now that can't be read. What is added up has one curve for each group, else there could be many. */
-  #protect(part: Part, names: readonly string[] | null): void {
+  #protect(part: Part, names: readonly string[] | null, stay: boolean): void {
     const { guard, number } = part;
     if (guard?.drop) return;
-    const keep = number === null && names !== null && addsUp(part) ? keepText(names) : '';
+    const keep =
+      number === null && names !== null && addsUp(part) ? keepText(keptOf(part, names)) : '';
+    if (!stay && keep === '') return;
     this.#apply([at(endOf(part), DROP + keep)], this.made.own + count(DROP, keep));
   }
 
@@ -473,7 +484,7 @@ class Counter {
   }
 
   #addName(name: string): void {
-    const { call, across, guard } = this.#counted();
+    const { call, across, guard, number } = this.#counted();
     const splices: Splice[] = [];
     const group = groupOf(this.#part());
     const last = group?.items.at(-1);
@@ -488,16 +499,20 @@ class Counter {
     else splices.push(at(call.from, `sum${byText([name])}(`), at(call.to, ')'));
     const keep = guard?.keep;
     if (keep && !keep.names.includes(name)) {
-      splices.push(...this.#keep(keep, [...keep.names.filter((n) => n !== NO_FIELD), name]));
+      // Without a group or a number it is the one label that stands for none.
+      const old = number === null && (group?.names ?? []).length === 0 ? [] : keep.names;
+      splices.push(...this.#keep(keep, [...old, name]));
     }
     this.#apply(splices);
   }
 
   /** The names after `keep`, as far as they change. */
   #keep(keep: Span, names: readonly string[]): Splice[] {
+    // Without a label to name the old ones stay, which the sum takes no notice of.
+    if (names.length === 0) return [];
     const old = this.changes.text.slice(keep.from, keep.to);
     const head = /^\|\s*keep\s+/i.exec(old)?.[0] ?? '';
-    const insert = names.length === 0 ? NO_FIELD : names.join(', ');
+    const insert = names.join(', ');
     const rest = old.slice(head.length);
     if (insert.startsWith(rest)) return [at(keep.to, insert.slice(rest.length))];
     return [{ from: keep.from + head.length, to: keep.to, insert }];
@@ -526,7 +541,8 @@ class Counter {
     if (guard?.keep && group.how === 'by') {
       const field = number?.field;
       const names = guard.keep.names.filter((n) => n === field || !gone.includes(n));
-      if (names.length < guard.keep.names.length) splices.push(...this.#keep(guard.keep, names));
+      if (names.length < guard.keep.names.length)
+        splices.push(...this.#keep(guard.keep, keptOf(part, names)));
     } else if (number !== null && left.length === 0 && part.across === null && !guard?.keep) {
       // Without a group there would be a curve for each set of labels. Conditions after the number may need one that goes.
       if (part.after.length > 0) throw new Refused('by-hand');
@@ -534,6 +550,9 @@ class Counter {
       splices.push(at(guard?.to ?? endOf(part), keepText([number.field])));
     }
     this.#apply(splices, own);
+    // Without the group the stages may be just what a press writes.
+    const typed = this.made.typed && !isWritten(this.changes.text, this.#part());
+    this.made = { ...this.made, typed };
     const many = top.filter((n) => !gone.includes(n));
     this.set = { ...this.set, top: many };
     if (many.length === 0 && top.length > 0) this.#top(null);
@@ -602,6 +621,12 @@ function curvesOf(part: Part): readonly string[] | null {
     ? []
     : null;
 }
+
+/** The stages for the count are to the letter what a press writes for one without a group. */
+const isWritten = (text: string, part: Part): boolean =>
+  part.number === null &&
+  curvesOf(part)?.length === 0 &&
+  text.slice(endOf(part), part.guard?.to) === DROP + keepText(keptOf(part, []));
 
 const mentions = (s: Part['after'][number], name: string): boolean =>
   s.kind === 'hand' ||

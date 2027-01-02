@@ -10,8 +10,8 @@ test.describe('e2e:bff-http-shell (vite dev proxied to the BFF)', () => {
     await page.goto('/');
     await page.locator('html[data-shell-ready="true"]').waitFor({ timeout: 60_000 });
     await page.getByRole('button', { name: 'LU, user menu: Local user' }).click();
-    await page.getByRole('menuitem', { name: 'About Pulsus Dash' }).click();
-    const about = page.getByRole('dialog', { name: 'About Pulsus Dash' });
+    await page.getByRole('menuitem', { name: 'About PulsusIX' }).click();
+    const about = page.getByRole('dialog', { name: 'About PulsusIX' });
     await expect(about.getByText(`Server version ${E2E_VERSION}`)).toBeVisible();
   });
 });

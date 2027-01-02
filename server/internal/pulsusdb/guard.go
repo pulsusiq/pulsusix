@@ -46,7 +46,7 @@ func wordByte(b byte) bool {
 // reservedError is the KindVirtual refusal of input field naming name.
 func reservedError(field, name string) *Error {
 	return &Error{Kind: KindVirtual, Field: field, Reserved: name,
-		Message: name + " is a reserved Pulsus Dash name and is not supported yet (it may appear only inside a string)"}
+		Message: name + " is a reserved PulsusIX name and is not supported yet (it may appear only inside a string)"}
 }
 
 // ReservedError is the KindVirtual refusal of input field naming the reserved name, for a

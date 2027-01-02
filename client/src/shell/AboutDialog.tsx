@@ -1,4 +1,4 @@
-/** "About Pulsus Dash": version, build, the server version (when the BFF reports one) and licence. */
+/** "About PulsusIX": version, build, the server version (when the BFF reports one) and licence. */
 import { COMMIT } from '../app/serverVersion';
 import { t } from '../i18n/start';
 import { Button } from '../kit/Button';

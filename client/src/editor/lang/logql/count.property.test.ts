@@ -192,10 +192,7 @@ describe('prop:logql-count', () => {
       if (e.added.length === alone.added.length)
         expect([q.text, linesIn(e.text, e.made.own)]).toEqual([q.text, alone.text]);
       const [[a, b], [c, d]] = [round(q.text, q.made.own), round(e.text, e.made.own)];
-      const rest = (s: string) =>
-        s
-          .replace(' | drop __error__, __error_details__', '')
-          .replace(' | keep pulsus_dash_field', '');
+      const rest = (s: string) => s.replace(' | drop __error__, __error_details__', '');
       expect([q.text, e.text, c]).toEqual([q.text, e.text, a]);
       const keep = / \| keep [a-z_, ]+(?= \[)/;
       expect([q.text, e.text, rest(d).replace(keep, '')]).toEqual([

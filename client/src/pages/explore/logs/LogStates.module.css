@@ -1,41 +1,21 @@
 /* The states of the log page: places to look in, slow reads, nothing found. */
 .places {
-  composes: panel from '../../../kit/Panel.module.css';
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
 }
 
-.head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--space-0-5) var(--space-2);
+.about {
+  display: flex;
+  gap: var(--space-2);
   align-items: center;
-}
-
-.head h2 {
-  grid-column: 2;
-  margin: 0;
-  font-size: var(--font-size-lg);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: var(--tracking-lg);
-}
-
-.head p {
-  grid-column: 2;
   max-width: calc(var(--space-16) * 9);
   margin: 0;
   color: var(--text-muted);
 }
 
-.places:not([data-refused]) .head {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.places:not([data-refused]) .head > * {
-  grid-column: 1;
-}
-
 .warn {
+  flex: none;
   color: var(--accent);
 }
 

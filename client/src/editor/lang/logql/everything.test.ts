@@ -69,6 +69,69 @@ describe('unit:logql-everything', () => {
     }
   });
 
+  describe('the last filter gone, where a query may be empty', () => {
+    const PLAIN = '{service=~".+"}';
+    const without = (q: string, part: string, everything?: string, earlier: string[] = []) => {
+      const from = q.indexOf(part);
+      const at = { from, to: from + part.length };
+      const now = everything === undefined ? [] : [everything];
+      const begins = { all: [...now, ...earlier], isNow: everything !== undefined };
+      const r = editQuery(q, { do: 'remove', at }, { everything, begins });
+      return r.ok ? r.text : r.reason;
+    };
+    it.each([
+      ['{app="a"}', 'app="a"', undefined, ''],
+      ['{app="a"}', 'app="a"', ALL, ''],
+      [`${ALL} |= "x"`, '|= "x"', ALL, ''],
+      [`${PLAIN} |= "x"`, '|= "x"', undefined, ''],
+      [ALL, 'service=~".+"', ALL, ''],
+      [PLAIN, 'service=~".+"', ALL, ''],
+      // To read what was left out as well is asked for.
+      [ALL, 'service!="edge"', ALL, PLAIN],
+      // Something is still asked.
+      ['{app="a"} |= "x"', 'app="a"', undefined, 'needs-label'],
+      ['{app="a"} |= "x"', 'app="a"', ALL, `${ALL} |= "x"`],
+      [`${ALL} |= "x" |= "y"`, '|= "y"', ALL, `${ALL} |= "x"`],
+      [
+        '{service=~".+", service!="edge", app!="a"} |= "x"',
+        '|= "x"',
+        ALL,
+        '{service=~".+", service!="edge", app!="a"}',
+      ],
+      ['{app="a", env="p"}', 'app="a"', ALL, '{env="p"}'],
+      // How lines are read filters none; what isn't understood may.
+      ['{app="a"} | json | line_format "{{.x}}"', 'app="a"', ALL, ''],
+      ['{app="a"} | json', 'app="a"', undefined, ''],
+      [`${ALL} | json`, '| json', ALL, ALL],
+      // Before it is known what is left out, that isn't taken for a filter.
+      [`${ALL} |= "x"`, '|= "x"', undefined, ''],
+      // A label of one's own stays, also with any value.
+      ['{app="a", pod=~".+"}', 'app="a"', ALL, '{pod=~".+"}'],
+      [
+        `{service=~".+", service!="mine"} |= "x"`,
+        '|= "x"',
+        ALL,
+        '{service=~".+", service!="mine"}',
+      ],
+    ])('%s without %s', (q, part, everything, want) => {
+      expect(without(q, part, everything)).toBe(want);
+    });
+
+    it('turned into its opposite it asks for something', () => {
+      const begins = { all: [ALL], isNow: true };
+      const at = { from: 1, to: 15 };
+      const r = editQuery('{service="edge"}', { do: 'negate', at }, { everything: ALL, begins });
+      expect(r.ok && r.text).toBe(ALL);
+    });
+
+    it('that of another time is no filter either', () => {
+      const now = '{service=~".+"}';
+      expect(without(`${ALL} |= "x"`, '|= "x"', now, [ALL])).toBe('');
+      expect(without(`${ALL} |= "x"`, '|= "x"', undefined, [ALL])).toBe('');
+      expect(without('{pod=~".+"} |= "x"', '|= "x"', now, ['{pod=~".+"}'])).toBe('');
+    });
+  });
+
   it('puts it into a whole text', () => {
     expect(inEverything('|= "y"', ALL)).toBe(`${ALL} |= "y"`);
     expect(inEverything('{}', ALL)).toBe(ALL);

@@ -272,7 +272,7 @@ describe('board page', () => {
       await screen.findByRole('heading', { level: 1, name: 'Service overview' }),
     ).toBeInTheDocument();
     await waitFor(() => {
-      expect(document.title).toBe('Service overview · Pulsus Dash');
+      expect(document.title).toBe('Service overview · PulsusIX');
     });
   });
 

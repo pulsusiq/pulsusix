@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Review |
-| **Version** | 1.60-rc · 2027-01-02 |
+| **Version** | 1.64-rc · 2027-01-02 |
 | **Milestone** | M-UI1 (PromQL editor, errors on run, completion, explain, controls beside the text, auto-vis hint; LogQL validation on run and label/value completion for LogQL panels) → M-UI2 (pre-run positioned diagnostics and formatting from the WASM parser crates (SRF-078), LogQL detected fields, LogQL ⌘K detection, TraceQL, profile selectors, ⌘K detection for all four, history) → M-UI4 (alert-rule editor, AI explain/generate, virtual-source diagnostics) → M-UI5 (Board variables UI, LogQL/TraceQL builders) |
 | **Related ADRs** | [ADR-0014](../adr/0014-typescript-react-web-client.md), [ADR-0015](../adr/0015-go-bff.md) (supersede ADR-0001, ADR-0002 and ADR-0004), [ADR-0012](../adr/0012-derived-state-in-postgres.md), [ADR-0018](../adr/0018-query-language-modules.md), [ADR-0021](../adr/0021-query-planning-is-server-side.md) |
 | **Source draft** | plans/tech/T09-query-editors.md (not tracked) |
@@ -88,7 +88,7 @@ licence-compatible, and R17 (permissive syntax crates) drops to *nice-to-have*.
 | [SRF-084](../product/04-surfaces.md#srf-084--traces-without-their-language) | §4.11, T09-023, T09-024, T09-025 | `unit:traceql-chips`, `prop:traceql-roundtrip`, `unit:traceql-meaning`, `unit:traces-find`, `unit:traces-find-page`, `e2e:traces-find`: every task without typing a character of the language |
 | [SRF-093](../product/04-surfaces.md#srf-093--the-query-pages-work-alike) | §4.12 | `unit:query-frame`, `e2e:query-frame`: folding, keys, the sheet of a narrow window, a board's filters; `unit:lists-width`: the width of the lists; `unit:query-switch`, `e2e:query-switch`: the switch and the order of the actions on each page, at every width; the tasks on logs and traces are owed |
 | [VL-030](../product/08-visual-language.md#vl-030--a-colour-for-each-kind-of-thing-in-a-query) | §4.8, §4.9 | `unit:query-token-contrast`: text and icons in both themes; `golden:prom-page` |
-| [SRF-081](../product/04-surfaces.md#srf-081--one-box-for-words-fields-and-queries) | §4.10, T09-018, T09-019, T09-027, T09-029, T09-030 | `unit:logs-open`, `unit:logql-everything`, `e2e:logs-open`: nothing has to be chosen first; `unit:line-texts`, `prop:line-texts`, `unit:line-faults`, `unit:log-line-texts`, `e2e:log-line-texts`: text in the lines; `unit:log-page` and `e2e:log-page` (the page); `unit:logql-reader` and `prop:logql-reader`: words, fields, addresses, times and names that are no field are taken as §4.10 says; any text is read whole; an edit changes nothing outside its stretches; `unit:logql-count`, `prop:logql-count`: counts are read and changed by the same presses |
+| [SRF-081](../product/04-surfaces.md#srf-081--one-box-for-words-fields-and-queries) | §4.10, T09-018, T09-019, T09-027, T09-029, T09-030 | `unit:logs-open`, `unit:logql-everything`, `e2e:logs-open`: nothing is searched until somebody asks; `unit:line-texts`, `prop:line-texts`, `unit:line-faults`, `unit:log-line-texts`, `e2e:log-line-texts`: text in the lines; `unit:log-page` and `e2e:log-page` (the page); `unit:logql-reader` and `prop:logql-reader`: words, fields, addresses, times and names that are no field are taken as §4.10 says; any text is read whole; an edit changes nothing outside its stretches; `unit:logql-count`, `prop:logql-count`: counts are read and changed by the same presses |
 | [SRF-030](../product/04-surfaces.md#srf-030--metrics-auto-vis-and-multiple-queries) | §4.6 (`VisHint`), §5.1 (multiple editors, A/B refs) | `e2e:metrics-autovis`: a histogram metric shows a heatmap; queries A, B and `A / B` show overlaid or as small multiples (T07 co-owns expression evaluation); §4.9 for the PromQL page: `unit:prom-several`, `unit:compare-run`, `e2e:prom-page-several` |
 | [SRF-031](../product/04-surfaces.md#srf-031--metric-browser-and-series-table) | §4.4 (metric browser source: names, type, cardinality, label value counts) | `itest:suggest-metric-browser`: `http_` lists matching metrics with type and series count; labels for the selection list value counts |
 | [SRF-032](../product/04-surfaces.md#srf-032--cardinality-explorer) | §4.4 (`kind: cardinality`) | `itest:suggest-cardinality`: a seeded metric with 3.2k series, 2.9k from `pod`, returns `pod` as the largest entry with its count |
@@ -692,7 +692,7 @@ reading of these, and every click an edit of the text.
 - **No `| __error__=""` is added after a parser.** A line that the parser can't read has none of its fields, so "is 500" leaves it out by itself, and
   "is not 500" rightly keeps it. A comparison (`status>=500`) keeps lines whose value is no number, so it is offered only for
   fields that hold numbers. This is for the list of lines. A count is refused by the database for one such line, so a panel or alert made
-  from a log query takes the text of `countQuery`, which drops the errors at the end.
+  from a log query takes the text of `countQuery`, which drops the errors at the end where there can be any.
 - **Refused, with the reason, rather than guessed:** an edit that leaves no label with a value when there is no query for everything to put in (T09-030), one of a query that counts, one of a selector still open.
 
 **The page.** What is typed and not run is part of the text: a click edits it as it stands and runs it. Each run is one entry of the browser's history. Undo and Redo
@@ -729,13 +729,13 @@ Tests: `unit:logql-reader`, `unit:log-page`.
 
 1. **What is read whole:** one function over one list of lines, with one of `sum`, `avg`, `min`, `max`, `count` and a `topk` or `bottomk` round it, each of these or not, and one grouping. Every edit of the lines MUST work within it as
    without it. In any other form round one list of lines, that form is written by hand and the lines keep their controls. With several lists of lines they are shown, and a change MUST be refused, as nobody can tell which is meant.
-2. **Lines that can't be read.** One of them is enough for the source to refuse a count. So a count made here MUST drop their errors at the end of the lines, with `keep` of just the labels it groups by, and counts them too. Of a number only the lines
-   that have one are taken: `| unwrap f | __error__=""`, the errors of the parsers dropped before, so that a number beside an unreadable line counts. Both MUST be said beside the count. They come when an edit brings a stage that can fail, and stay
-   until the lines are shown again. What a person typed without them stays so, and is said; a typed count of a number that leaves lines with an error out MUST go on leaving them out, whatever filter comes.
+2. **Lines that can't be read.** One of them is enough for the source to refuse a count. So a count made here MUST drop their errors at the end of the lines, with `keep` of just the labels it groups by, or of the selector's first label without a group, and counts them too. Where no stage can fail or adds labels neither MUST be written, and a query that a person sees MUST NOT have a name that only we know. Of a number only the lines
+   that have one are taken: `| unwrap f | __error__=""`, the errors of the parsers dropped before, so that a number beside an unreadable line counts. Both MUST be said beside the count. They come when an edit brings a stage that can fail; counted lines lose them with the last such stage, a number
+   when the lines are shown again. What a person typed without them stays so, and is said; a typed count of a number that leaves lines with an error out MUST go on leaving them out, whatever filter comes.
 3. **Curves.** A count made here has one curve, or one for each value of the labels it is grouped by; never one for each set of labels. A parser MUST NOT be added to a typed count that has one for each set, since each field would part it further: refused. Labels are taken away inside (`keep`) only under a `sum` of what
    can be added up, and another function takes the place of the old one by its name alone only where the aggregation round it still fits: a sum of averages isn't an average. A sum MUST NOT be grouped by the number that it adds up, which the source forgets.
 4. **Set for the person:** grouping lines counts them by rate; grouping by labels with many values shows the ten highest. What was set goes with the last of what it was set for, and that with it. Once the person has chosen it, it is theirs.
-5. Leaving the count gives the lines as they were, without the parsers that only it needed. A `drop` or `keep` that may be a person's stays: which are of a press is known from the presses, and for a text alone only where the name that no line has stands. A condition after the number is written by hand, and MUST NOT be lost with the function: it is taken out first.
+5. Leaving the count gives the lines as they were, without the parsers that only it needed. A `drop` or `keep` that may be a person's stays: which are of a press is known from the presses, and for a text alone only in a count without a group, where they are to the letter what a press writes. A condition after the number is written by hand, and MUST NOT be lost with the function: it is taken out first.
 
 Tests: `unit:logql-count`, `prop:logql-count`, `bench:logql-count`, `itest:logql-count`.
 
@@ -759,14 +759,16 @@ each that runs is one step of Undo.
 
 Tests: `unit:line-texts`, `prop:line-texts`, `unit:line-faults`, `unit:log-line-texts`, `unit:line-parts`, `unit:matcher`, `prop:matcher`, `e2e:log-line-texts`.
 
-#### T09-030 — Nothing has to be chosen first
-**MUST** — The log page MUST open with the newest lines of everything (T07-042), their volume and fields, and show the query that runs. It MUST NOT ask for a service or label first as long as the source can answer without.
+#### T09-030 — Nothing is searched until somebody asks
+**MUST** — Without a query the log page MUST ask nothing about logs: no query for everything (T07-042), lines, volume, fields, counts, nor names or values of labels, whatever the time range or a refresh. It has *All logs* as its first choice, and a list of labels with none chosen. The names of labels MUST be read only when that list opens, or a person goes to the search box or the text; values only of a label that they choose or write. *All logs* MUST run the newest lines of everything, and the page MUST show the query that runs.
 
-1. What a person does before that query is there MUST wait for it and then run with it, unless they have changed it since. A text that they typed stays. It MUST NOT run on another query that came in between.
-2. Texts, words and conditions are added to it. The first *is* on a label MUST take the place of what was set for the person; nothing else does. *Clear*, and an edit that takes the last label away, lead back to it. It is no step of its own for Undo.
-3. A query without a label that has a value (`|= "x"`, `{}`, an empty text) MUST stay as typed until the person edits it. An edit puts the query for everything in, and Undo has what was typed.
-4. Another range, label filter or tenant has its own. It takes the place only of what the page filled in by itself and nobody has touched, not of the same text typed, linked or saved.
-5. What it leaves out, and that there are lines without its label, MUST be said at the lines, and what it leaves out in an alert that is made of it. When there is none the page MUST say why, and offer labels and values.
+1. *All logs* is a step: Undo and Back lead to the start. What is typed in the text and hasn't run stays there.
+2. What is written with a label of its own waits for the names of the labels at most, and never for everything. A text, word or condition without a label MUST wait for the query for everything and then run with it, unless the person has changed it since. It MUST NOT run on another query that came in between. Where only the lines tell whether a word is a field, the fields alone are read first; the query then runs once, with its filter, as one step. When names or fields can't be read, nothing MUST run: the words stay, the page says that they couldn't be looked up, and Enter tries again. That a field doesn't exist MUST only be said when all fields are known. Whatever waits MUST end in a run, a message or the start.
+3. Texts, words and conditions are added to that query. The first *is* on a label MUST take the place of what was set for the person; nothing else does. An edit that takes the last label away puts it in when another filter is left.
+4. *Clear*, and an edit after which no filter is left, MUST lead to the start. A parser or a format is no filter, nor is what the query for everything leaves out, at this time or an earlier one. To take away only what the query for everything leaves out asks for more, and runs.
+5. A query without a label that has a value (`|= "x"`, `{}`) MUST stay as typed until the person edits it. An edit puts the query for everything in, and Undo has what was typed.
+6. Another range, label filter or tenant has its own query for everything. It takes the place only of what the page filled in by itself and nobody has touched, not of the same text typed, linked or saved.
+7. What it leaves out, and that there are lines without its label, MUST be said at the lines, and what it leaves out in an alert that is made of it. When there is none the page MUST say why, and offer labels and values.
 
 Tests: `unit:logs-open`, `unit:logql-everything`, `e2e:logs-open`.
 
@@ -1107,4 +1109,8 @@ revived if a non-AGPL edition is planned (D3, R17).
 | 1.57-rc | 2027-01-01 | T09-029: the texts are chips, one row is open; what is found out of sight isn't shown a second time. §4.12: the width of the lists, the room of what is asked |
 | 1.58-rc | 2027-01-02 | §4.9: many series aren't put together by themselves; the highest show (T07-043) |
 | 1.59-rc | 2027-01-02 | §4.9: what has an average |
-| 1.60-rc | 2027-01-02 | §4.9: how many series show is chosen in the chart's head (VIZ-153) |
+| 1.60-rc | 2027-01-02 | T09-030: without a query nothing is searched; *All logs* is a choice of its own, and Clear and the last filter lead back to the start |
+| 1.61-rc | 2027-01-02 | T09-030: opening asks nothing about logs; names and values of labels only when somebody needs them; a word that may be a field runs once |
+| 1.62-rc | 2027-01-02 | T09-030: a lookup that fails runs nothing and is said; whatever waits comes to an end |
+| 1.63-rc | 2027-01-02 | T09-027: a count is written plainly where no stage can fail or adds labels, and has no name that only we know |
+| 1.64-rc | 2027-01-02 | §4.9: how many series show is chosen in the chart's head (VIZ-153) |

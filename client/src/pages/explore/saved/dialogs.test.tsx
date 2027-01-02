@@ -120,11 +120,9 @@ describe.each(LANGS)('unit:saved-dialogs %s: saving', (lang) => {
     const s = await savedApi();
     const p = await openPage(lang, s);
     const button = () => screen.getByRole('button', { name: 'Save query…' });
-    // The log page has the query of everything by now, which can be saved.
-    if (lang === 'logql') await shows(p, EVERYTHING);
-    else if (lang === 'promql') expect(button()).toBeDisabled();
-    // Traces begin with all requests.
-    else expect(button()).toBeEnabled();
+    // Traces begin with all requests, the others with nothing that could be saved.
+    if (lang === 'traceql') expect(button()).toBeEnabled();
+    else expect(button()).toBeDisabled();
     typeIn(lang, a);
     expect(button()).toBeEnabled();
     const d = await openSave(p.user);
@@ -616,6 +614,7 @@ describe('unit:saved-dialogs on the log page before it has a query', () => {
         Promise.resolve({ ...real, begin: (...x) => held.then(() => real.begin(...x)) });
       const p = await openPage('logql', s);
       expect(screen.getByRole('button', { name: 'Save query…' })).toBeDisabled();
+      await p.user.click(screen.getByRole('button', { name: 'All logs' }));
       typeIn('logql', a);
       const filled = async () => {
         answer();

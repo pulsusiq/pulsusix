@@ -4,7 +4,7 @@
  * `tsc` asks for it here: a module that takes `t` from `./start` may use only these.
  */
 export const startMessages = {
-  'app.documentTitle': '{title} · Pulsus Dash',
+  'app.documentTitle': '{title} · PulsusIX',
   'app.loading': 'Loading',
   'alertLink.opening': 'Opening the link…',
   'alertLink.title': 'Alert',
@@ -14,7 +14,7 @@ export const startMessages = {
   'skip.main': 'Skip to main content',
 
   'nav.main': 'Main',
-  'nav.home': 'Pulsus Dash home',
+  'nav.home': 'PulsusIX home',
   'nav.boards': 'Boards',
   'nav.boardList': 'List of boards',
   'nav.explore': 'Query',
@@ -127,10 +127,10 @@ export const startMessages = {
   'session.continue': 'Continue',
 
   'notFound.title': 'Page not found',
-  'notFound.detail': 'The address does not match a page in Pulsus Dash.',
+  'notFound.detail': 'The address does not match a page in PulsusIX.',
   'notFound.back': 'Back to boards',
 
-  'error.session': 'Pulsus Dash could not load your session',
+  'error.session': 'PulsusIX could not load your session',
   'error.sessionDetail': 'Check your connection, then try again.',
   'error.generic': 'Something went wrong',
   'error.genericDetail': 'An unexpected error stopped this page from loading.',
@@ -204,7 +204,7 @@ export const startMessages = {
   'user.motion': 'Motion',
   'user.charts': 'Charts',
   'user.patterns': 'Patterns on charts',
-  'user.about': 'About Pulsus Dash',
+  'user.about': 'About PulsusIX',
   'user.changePassword': 'Change password…',
   'user.changeTitle': 'Change password',
   'user.tokens': 'Access tokens',
@@ -226,7 +226,7 @@ export const startMessages = {
   'role.responder': 'Responder',
   'role.viewer': 'Viewer',
 
-  'about.title': 'About Pulsus Dash',
+  'about.title': 'About PulsusIX',
   'about.version': 'Version {version}',
   'about.build': 'Build {sha}',
   'about.serverVersion': 'Server version {version}',

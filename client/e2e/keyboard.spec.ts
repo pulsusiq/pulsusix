@@ -233,7 +233,7 @@ async function shellLoops(s: Script): Promise<void> {
     await s.goto('/t/demo/boards');
     const want = [
       'link "Skip to main content"',
-      'link "Pulsus Dash home"',
+      'link "PulsusIX home"',
       'button "Switch tenant, current: Demo"',
       'link "Boards"',
       'button "Filter boards"',
@@ -297,7 +297,7 @@ async function shellLoops(s: Script): Promise<void> {
     await s.on('link "Skip to main content"');
     await expect(page.locator('main')).toBeFocused();
     await s.goto('/t/demo/query/promql?from=now-6h&to=now&refresh=30s');
-    await s.on('link "Pulsus Dash home"');
+    await s.on('link "PulsusIX home"');
     await expect.poll(() => s.path()).toBe('/t/demo/boards');
     for (const [name, path] of [
       ['PromQL metrics', '/t/demo/query/promql'],
@@ -314,7 +314,7 @@ async function shellLoops(s: Script): Promise<void> {
     ] as const) {
       await s.on(`link "${name}"`);
       await expect.poll(() => s.path()).toBe(path);
-      // The logs have a query of their own to begin with.
+      // The map says in its address that it is flat.
       expect(s.search()).toMatchObject(ctx);
       await s.ready();
     }
@@ -622,15 +622,15 @@ async function shellLoops(s: Script): Promise<void> {
 
   await test.step('L13 About', async () => {
     await s.goto('/t/demo/boards');
-    const about = page.getByRole('dialog', { name: 'About Pulsus Dash' });
+    const about = page.getByRole('dialog', { name: 'About PulsusIX' });
     const user = page.getByRole('button', { name: 'AA, user menu: Ada Admin' });
-    await s.menuItem('button "AA, user menu: Ada Admin"', 'About Pulsus Dash');
+    await s.menuItem('button "AA, user menu: Ada Admin"', 'About PulsusIX');
     await expect(about).toBeVisible();
     await expect(about).toContainText('Version 0.1.0');
     await s.on('button "Close"');
     await expect(about).toBeHidden();
     await expect(user).toBeFocused();
-    await s.menuItem('button "AA, user menu: Ada Admin"', 'About Pulsus Dash');
+    await s.menuItem('button "AA, user menu: Ada Admin"', 'About PulsusIX');
     await expect(about).toBeVisible();
     await press('Escape');
     await expect(about).toBeHidden();
@@ -741,7 +741,7 @@ async function shellLoops(s: Script): Promise<void> {
     });
     await page.goto('/t/demo/boards');
     await expect(
-      page.getByRole('heading', { name: 'Pulsus Dash could not load your session' }),
+      page.getByRole('heading', { name: 'PulsusIX could not load your session' }),
     ).toBeVisible();
     await expect(nav).toHaveCount(0);
     await press('Tab');
@@ -1167,7 +1167,7 @@ async function chrome(s: Script, url: string): Promise<void> {
   for (const name of ['Light', 'System', 'Dark']) {
     await s.menuItem('button "AA, user menu: Ada Admin"', name);
   }
-  await s.menuItem('button "AA, user menu: Ada Admin"', 'About Pulsus Dash');
+  await s.menuItem('button "AA, user menu: Ada Admin"', 'About PulsusIX');
   await s.on('button "Close"');
   await leaves(page, () => s.menuItem('button "AA, user menu: Ada Admin"', 'Sign out everywhere'));
   await expect.poll(() => s.path()).toBe('/t/demo/boards');

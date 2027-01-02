@@ -40,7 +40,7 @@ func TestFieldQueries(t *testing.T) {
 	if got := CountLines(planOf(t, `{app="x"}`), 900_000); got != `sum(count_over_time({app="x"} [15m]))` {
 		t.Error(got)
 	}
-	if got := CountLines(planOf(t, `{app="x"} | json`), 1500); got != `sum(count_over_time({app="x"} | json | drop __error__, __error_details__ | keep pulsus_dash_field [1500ms]))` {
+	if got := CountLines(planOf(t, `{app="x"} | json`), 1500); got != `sum(count_over_time({app="x"} | json | drop __error__, __error_details__ | keep counted_field [1500ms]))` {
 		t.Error(got)
 	}
 	for _, c := range []struct {
@@ -53,11 +53,11 @@ func TestFieldQueries(t *testing.T) {
 		{`{app="x"} | json`, FieldRef{Name: "status"},
 			`topk(51, sum by (status) (count_over_time({app="x"} | json | drop __error__, __error_details__ | status!="" | keep status [1h])))`},
 		{`{app="x"}`, FieldRef{Name: "http_a_b", Parser: "json", Path: []string{"http", `a-"b`}},
-			`topk(51, sum by (pulsus_dash_field) (count_over_time({app="x"} | json pulsus_dash_field="[\"http\"][\"a-\\\"b\"]" | __error__="" | pulsus_dash_field!="" | keep pulsus_dash_field [1h])))`},
+			`topk(51, sum by (counted_field) (count_over_time({app="x"} | json counted_field="[\"http\"][\"a-\\\"b\"]" | __error__="" | counted_field!="" | keep counted_field [1h])))`},
 		{`{app="x"}`, FieldRef{Name: "level_extracted", Parser: "logfmt", Path: []string{"level"}},
-			`topk(51, sum by (pulsus_dash_field) (count_over_time({app="x"} | logfmt pulsus_dash_field="level" | __error__="" | pulsus_dash_field!="" | keep pulsus_dash_field [1h])))`},
+			`topk(51, sum by (counted_field) (count_over_time({app="x"} | logfmt counted_field="level" | __error__="" | counted_field!="" | keep counted_field [1h])))`},
 		{`{app="x"} | json`, FieldRef{Name: "level", Parser: "logfmt", Path: []string{"level"}},
-			`topk(51, sum by (pulsus_dash_field) (count_over_time({app="x"} | json | drop __error__, __error_details__ | logfmt pulsus_dash_field="level" | __error__="" | pulsus_dash_field!="" | keep pulsus_dash_field [1h])))`},
+			`topk(51, sum by (counted_field) (count_over_time({app="x"} | json | drop __error__, __error_details__ | logfmt counted_field="level" | __error__="" | counted_field!="" | keep counted_field [1h])))`},
 		{`{app="x"}`, FieldRef{Name: "a.b"}, ""},
 		{`{app="x"}`, FieldRef{Name: "a_b", Parser: "logfmt", Path: []string{"a.b"}}, ""},
 		{`{app="x"}`, FieldRef{Name: "a", Parser: "json"}, ""},

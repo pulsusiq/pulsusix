@@ -68,7 +68,7 @@ describe('session error and retry', () => {
       .mockImplementation(real);
     const { user } = renderApp('/t/demo/boards', { api, queryClient: createQueryClient() });
     expect(
-      await screen.findByRole('heading', { name: 'Pulsus Dash could not load your session' }),
+      await screen.findByRole('heading', { name: 'PulsusIX could not load your session' }),
     ).toBeInTheDocument();
     expect(getSession).toHaveBeenCalledTimes(1);
     await user.tab();

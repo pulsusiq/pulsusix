@@ -184,7 +184,10 @@ export function useLogLabels(
     queryKey: ['logLabels', a.tenant, name, selector, a.range, a.epoch],
     enabled,
     placeholderData: (prev: readonly string[] | undefined, before) =>
-      before?.queryKey[1] === a.tenant && before.queryKey[2] === name ? prev : undefined,
+      // Nothing at another time says nothing of this one.
+      before?.queryKey[1] === a.tenant && before.queryKey[2] === name && prev?.length !== 0
+        ? prev
+        : undefined,
     queryFn: async ({ signal }) => {
       const req = { ...a.window, ...(selector === '' ? {} : { query: selector }) };
       const r = await (name === null

@@ -195,7 +195,7 @@ describe('sign out under the fixed local principal (A2, D12)', () => {
       seed.session.canSignOut = canSignOut;
       const { user, view } = renderApp('/t/demo/boards', { api: new StubApi(seed) });
       await user.click(await screen.findByRole('button', { name: 'AA, user menu: Ada Admin' }));
-      await screen.findByRole('menuitem', { name: 'About Pulsus Dash' });
+      await screen.findByRole('menuitem', { name: 'About PulsusIX' });
       expect(screen.queryByRole('menuitem', { name: 'Sign out' }) !== null).toBe(canSignOut);
       view.unmount();
     }
@@ -209,8 +209,8 @@ describe('About shows the server version (A3)', () => {
       seed.session.server = server;
       const { user, view } = renderApp('/t/demo/boards', { api: new StubApi(seed) });
       await user.click(await screen.findByRole('button', { name: 'AA, user menu: Ada Admin' }));
-      await user.click(await screen.findByRole('menuitem', { name: 'About Pulsus Dash' }));
-      const dialog = await screen.findByRole('dialog', { name: 'About Pulsus Dash' });
+      await user.click(await screen.findByRole('menuitem', { name: 'About PulsusIX' }));
+      const dialog = await screen.findByRole('dialog', { name: 'About PulsusIX' });
       if (server === null) {
         expect(within(dialog).queryByText(/^Server version/)).toBeNull();
       } else {

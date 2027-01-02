@@ -8,8 +8,9 @@ import (
 // The queries the field routes make around a line query (T07-033). Each keeps one label of the
 // extracted ones: without it every line is a group of its own, which the database refuses at some size.
 
-// fieldAlias is the name of the counted field in those queries, so that no label can have it already.
-const fieldAlias = "pulsus_dash_field"
+// fieldAlias is the name of the counted field in those queries: one that no label is expected to have, so that the
+// parser's value isn't mixed with a label's. It can be read in the source's own access log, so it says what it is.
+const fieldAlias = "counted_field"
 
 // LineQuery reports whether a plan is a query for lines: one stream selector, at the start and closed,
 // and no range after it. Only such a text may be put into one of the queries here.

@@ -104,7 +104,7 @@ an interval menu button named "Auto-refresh interval: `<label>`" that shows the 
 the history entry. The user menu's avatar shows the initials; the button's name is
 "`<initials>`, user menu: `<name>`", so it starts with what is visible (WCAG 2.5.3, label in name).
 The menu it opens is labelled by the button, so it has the same name. If the name has no initials,
-both are named "User menu: `<name>`". The menu shows name, email and role, then the theme section (Dark, Light, System), "About Pulsus Dash" (version, build, the line
+both are named "User menu: `<name>`". The menu shows name, email and role, then the theme section (Dark, Light, System), "About PulsusIX" (version, build, the line
 "Server version `<version>`" when the session has a server, and the licence) and, with sign-in on
 (`session.canSignOut`), "Change password…", "Sign out" and "Sign out everywhere". A sign-out with unsaved changes on the page asks
 first. Once the server has confirmed it the page is left for a new document ([Sign-in](sign-in.md#signing-out)); if it fails,
@@ -143,7 +143,7 @@ zone) are passed by closure.
 - **`replace()`, not `redirect()`:** loader redirects use `REPLACE`, so normalising a URL adds no
   history entry. In-app writers emit canonical URLs, so they never redirect after a push.
 - **Session:** `sessionQuery` has `retry: false`, so a failed session shows the error page at once
-  ("Pulsus Dash could not load your session" with **Retry**, the first focusable control). Retry drops
+  ("PulsusIX could not load your session" with **Retry**, the first focusable control). Retry drops
   the cached session and revalidates; on success the shell renders and focus moves to `main`.
   Other queries use the query client defaults (`retry: 1`, `staleTime` 30 s, no refetch on focus),
   except Starred and Recent (`refetchOnWindowFocus: 'always'`, below).

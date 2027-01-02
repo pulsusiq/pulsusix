@@ -101,8 +101,10 @@ export interface CountReading {
 
 export const ERROR = '__error__';
 const ERRORS = new Set([ERROR, '__error_details__']);
-/** A name that no line has (the server's own, `logs/fields.go`), so that all lines count as one series. */
-export const NO_FIELD = 'pulsus_dash_field';
+
+/** The labels that the selector asks for. */
+export const labelsOf = ({ selector }: LogQuery): string[] =>
+  (selector?.items ?? []).flatMap((m) => (m.kind === 'condition' ? [m.name] : []));
 
 /** The functions of a list of lines. */
 const OVER_TIME = new Set(
@@ -439,14 +441,21 @@ function splitLines(
   ) {
     // Any other `keep` is a person's: it says what the lines have.
     const names = group?.how === 'by' ? group.names : [];
-    const read = new Set([NO_FIELD, number?.field, ...names]);
+    const read = new Set([number?.field, ...names]);
     const kept = new Set(last.keeps);
     const serves = isErrorDrop(stages[k - 2]) || last.keeps.some((name) => name === number?.field);
-    if (
-      serves &&
-      last.keeps.every((name) => read.has(name)) &&
-      names.every((name) => kept.has(name))
-    ) {
+    // Without a group a label of the selector stands for none.
+    const isOne =
+      number === null &&
+      names.length === 0 &&
+      group?.how !== 'without' &&
+      last.keeps.length === 1 &&
+      labelsOf(all).includes(last.keeps[0] ?? '');
+    const fits =
+      isOne ||
+      (last.keeps.every((name) => read.has(name)) && names.every((name) => kept.has(name)));
+    // What a press wrote is known, whatever the selector has become since.
+    if (own !== null || (serves && fits)) {
       keep = { from: last.from, to: last.to, names: last.keeps };
       k--;
     }

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Review |
-| **Version** | 1.45-rc · 2027-01-02 |
+| **Version** | 1.47-rc · 2027-01-02 |
 | **Requirement area** | `SRF` |
 | **Source draft** | plans/04-surfaces.md (not tracked) |
 | **Depends on** | [01 Vision & principles](01-vision-and-principles.md) · [01a Audiences & perspectives](01a-audiences-and-perspectives.md) · [02 Information architecture](02-information-architecture.md) · [03 Interaction model](03-interaction-model.md) · [05 Visualisation catalogue](05-visualisation-catalogue.md) · [07 Alerting](07-alerting.md) · [08 Visual language](08-visual-language.md) · [09 Performance contract](09-performance-contract.md) · [15 Estate navigation](15-estate-navigation.md) |
@@ -745,7 +745,7 @@ the chips, and what the page can't read stays as written and shows as "written b
 
 - A number MUST belong to the query and time that show, be marked as from before, or not be there.
 - Undo MUST step through clicks and edits alike, change the query alone and never leave the page; each MUST be a step for the browser's Back. The part of the text that a click changed MUST light up for a moment.
-- The page MUST open with the newest lines of everything; nothing has to be chosen before one can search.
+- Without a query the page MUST search nothing and read no list. It offers labels to choose a place by, whose names and values are read when somebody asks for them, and all logs as a choice of its own; a text needs no place to be searched for.
 - A query that can't be answered MUST offer some that can: places to look in when it covers too many streams (a shorter time doesn't help then), a shorter time when it reads
   too much, the query without the filter that leaves no lines when nothing matches, or a longer time when none alone does.
 
@@ -1444,3 +1444,5 @@ release and in the team channel.
 | 1.43-rc | 2027-01-01 | SRF-081: the texts in the lines are chips, and one row is open. SRF-093: the width of the lists |
 | 1.44-rc | 2027-01-02 | SRF-030: of many series the highest, and never added up by itself |
 | 1.45-rc | 2027-01-02 | SRF-030: a panel that can't show the same lines says so |
+| 1.46-rc | 2027-01-02 | SRF-081: without a query nothing is searched; all logs is a choice of its own |
+| 1.47-rc | 2027-01-02 | SRF-081: nor are names and values of labels read before somebody asks |

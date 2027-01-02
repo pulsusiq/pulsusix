@@ -54,7 +54,7 @@ Each job renders one event into the stored body, **without** `routing_key`:
 | `payload.severity` | [severity](#severity) |
 | `payload.timestamp` | the earliest `startsAt` of the firing alerts (of all alerts when none fires), RFC 3339 UTC |
 | `payload.custom_details` | `text` (the notification text), `firing` and `resolved` (alert counts), `labels` (the group's common labels), `reason` (the notification reason), `incident` (`INC-n`, on an incident group's notification), and each configured custom detail |
-| `client`, `client_url` | `Pulsus Dash` and `server.public_url` (omitted when unset) |
+| `client`, `client_url` | `PulsusIX` and `server.public_url` (omitted when unset) |
 | `links` | for the first five alerts with a rule link, the one the default title names first: the rule (`Rule: <alertname>`, once per rule) and its Alert Lens chart (`Chart: <alertname>`) |
 
 Redaction (T16-019): the summary and the text are the template engine's finished, redacted

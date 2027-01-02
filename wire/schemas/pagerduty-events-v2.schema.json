@@ -40,7 +40,7 @@
             }
           }
         },
-        "client": { "const": "Pulsus Dash" },
+        "client": { "const": "PulsusIX" },
         "client_url": { "type": "string", "minLength": 1 },
         "links": {
           "type": "array",

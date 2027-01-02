@@ -281,7 +281,10 @@ describe('unit:add-to-board the panel', () => {
 
   it('leaves the text as it is for all of many', () => {
     for (const partial of [false, true]) {
-      const p = made('x', { shown: 'all', drawn: drawn({ top: { ...TOP('mean', partial), k: 500 } }) });
+      const p = made('x', {
+        shown: 'all',
+        drawn: drawn({ top: { ...TOP('mean', partial), k: 500 } }),
+      });
       expect(p.query).toEqual({ lang: 'promql', text: 'x' });
       expect(p.vis.shown).toBeUndefined();
     }

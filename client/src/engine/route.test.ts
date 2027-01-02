@@ -220,6 +220,64 @@ describe('RoutingEngine (D-ROUTE)', () => {
     expect(canvas.dataset['engine']).toBe('canvas2d');
   });
 
+  it('a late boot: a copy of the picture stays over the new canvas until the engine has drawn', async () => {
+    const copied = vi.fn();
+    const ctx = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ drawImage: copied } as never);
+    for (const end of ['drawn', 'fails', 'disposed', 'kind'] as const) {
+      const b = backend();
+      const c2d = fakeEngine();
+      let boot: (x: WasmBackend) => void = () => undefined;
+      const e = new RoutingEngine(() => new Promise<WasmBackend>((r) => (boot = r)), c2d, {
+        bootWaitMs: 0,
+      });
+      const host = document.createElement('div');
+      const canvas = document.createElement('canvas');
+      canvas.className = 'chart';
+      host.append(canvas);
+      const f = e.createFrame(canvas, INIT);
+      const blank = vi.fn();
+      f.on('blank', blank);
+      f.setSpec(LINE_A);
+      f.setData(D);
+      f.resize(300, 150, 1);
+      await new Promise((r) => setTimeout(r, 5));
+      expect(c2d.frames).toHaveLength(1);
+      copied.mockClear();
+      boot(b);
+      await flush();
+      const still = (): HTMLElement | null => host.querySelector<HTMLElement>('[data-still]');
+      expect(blank.mock.calls).toEqual([[{ still: true }]]);
+      expect(copied).toHaveBeenCalledWith(canvas, 0, 0);
+      expect(still()?.className).toBe('chart');
+      expect(still()?.getAttribute('aria-hidden')).toBe('true');
+      // Of those that other code looks for it is none.
+      expect(host.querySelectorAll('canvas:not([data-retired])')).toHaveLength(1);
+      const inner = b.inner.frames[0];
+      switch (end) {
+        case 'drawn':
+          inner?.emit('drawn', { frameId: 'f1', cssWidth: 200, cssHeight: 150 } as never);
+          expect(still()).not.toBeNull();
+          inner?.draw();
+          break;
+        case 'fails':
+          b.fails[0]?.('surface');
+          expect(still()).not.toBeNull();
+          c2d.frames[1]?.draw();
+          break;
+        case 'disposed':
+          f.dispose();
+          break;
+        case 'kind':
+          f.setSpec(BARS);
+          expect(blank).toHaveBeenLastCalledWith({ still: false });
+      }
+      expect(still(), end).toBeNull();
+    }
+    ctx.mockRestore();
+  });
+
   it('a failed load sends this and later frames to Canvas 2D without loading again', async () => {
     const load = vi.fn(() => Promise.reject(new Error('no engine')));
     const c2d = fakeEngine();

@@ -64,7 +64,7 @@ describe('unit:logql-count from lines to a count and back', () => {
       'lines behind a parser: those that can’t be read count too',
       `${LINES} | json`,
       [count],
-      `sum(count_over_time(${LINES} | json ${DROP} | keep pulsus_dash_field [$__interval]))`,
+      `sum(count_over_time(${LINES} | json ${DROP} | keep app [$__interval]))`,
     ],
     [
       'the average of a number in the line',
@@ -140,14 +140,51 @@ describe('unit:logql-count one stretch', () => {
     const none: CountEdit = { ...only, values: [] };
     expect(press(text, only, none)).toEqual([
       `sum by (app) (rate(${LINES} | json | status="500" ${DROP} | keep app[5m]))`,
-      `sum by (app) (rate(${LINES} ${DROP} | keep app[5m]))`,
+      text,
     ]);
     // A parser stays as long as something reads what it finds.
     expect(press(text, by(status), only, none, { do: 'ungroup', name: 'status' })).toEqual([
       `sum by (app, status) (rate(${LINES} | json ${DROP} | keep app, status[5m]))`,
       `sum by (app, status) (rate(${LINES} | json | status="500" ${DROP} | keep app, status[5m]))`,
       `sum by (app, status) (rate(${LINES} | json ${DROP} | keep app, status[5m]))`,
-      `sum by (app) (rate(${LINES} ${DROP} | keep app[5m]))`,
+      text,
+    ]);
+  });
+
+  it('a plain count gets what it needs with the first stage that needs it, and loses it with the last', () => {
+    const text = `${LINES} | level="error"`;
+    const only: CountEdit = { do: 'only', field: status, values: ['500'] };
+    const plain = `sum(count_over_time(${text} [$__interval]))`;
+    const rest = `${DROP} | keep app [$__interval]))`;
+    const steps: CountEdit[] = [count, only, { ...only, values: [] }, only, back];
+    expect(press(text, ...steps)).toEqual([
+      plain,
+      `sum(count_over_time(${text} | json | status="500" ${rest}`,
+      plain,
+      `sum(count_over_time(${text} | json | status="500" ${rest}`,
+      `${text} | json | status="500"`,
+    ]);
+    expect(last(plain, only)).toBe(`sum(count_over_time(${text} | json | status="500" ${rest}`);
+  });
+
+  it('a group takes the place of the label that made one series, and gives it back', () => {
+    const counts = last(`${LINES} | json`, count) ?? '';
+    const grouped = counts.replace('sum(', 'sum by (level) (').replace('keep app', 'keep level');
+    // Also of a text alone, as after a reload.
+    for (const q of [[`${LINES} | json`, count], [counts]] as const) {
+      const [text, ...first] = q;
+      expect(last(text, ...first, by(level))).toBe(grouped);
+      expect(last(text, ...first, by(level), { do: 'ungroup', name: 'level' })).toBe(counts);
+    }
+  });
+
+  it('keeps a label that the selector still has', () => {
+    const text = '{app="shop", pod="p"} | json';
+    const none: CountEdit = { do: 'only', field: app, values: [] };
+    expect(press(text, count, none, back)).toEqual([
+      `sum(count_over_time(${text} ${DROP} | keep app [$__interval]))`,
+      `sum(count_over_time({pod="p"} | json ${DROP} | keep pod [$__interval]))`,
+      '{pod="p"} | json',
     ]);
   });
 
@@ -228,13 +265,15 @@ describe('unit:logql-count keeps what a person typed', () => {
   it('a count that is given as a text alone keeps stages that may be a person’s', () => {
     const text = `${LINES} | json ${DROP} | keep pod`;
     expect(last(`sum by (pod) (rate(${text} [5m]))`, back)).toBe(text);
-    // This one is never a person's.
+    // Without a group they are there for the count alone, if they are just what a press writes.
     expect(last(last(`${LINES} | json`, count) ?? '', back)).toBe(`${LINES} | json`);
+    const other = `${LINES} | json | drop __error__ | keep app`;
+    expect(last(`sum(rate(${other} [5m]))`, back)).toBe(other);
   });
 
   it('a look at the lines that can’t be read can be counted', () => {
     expect(last(`${LINES} | json | __error__!=""`, count)).toBe(
-      `sum(count_over_time(${LINES} | json | __error__!="" ${DROP} | keep pulsus_dash_field [$__interval]))`,
+      `sum(count_over_time(${LINES} | json | __error__!="" ${DROP} | keep app [$__interval]))`,
     );
   });
 });

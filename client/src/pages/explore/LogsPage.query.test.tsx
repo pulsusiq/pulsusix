@@ -892,17 +892,24 @@ describe('unit:log-page states', () => {
     expect(queryOf(s)).toBe('{app="a"} | detected_level=~"(?i)error|err"');
   });
 
-  it('an alert made from log lines counts them', async () => {
-    const s = await open('{app="a"} | json | status="502"');
+  it.each([
+    [
+      '{service_name="ingress-nginx"} | detected_level="error"',
+      'sum(count_over_time({service_name="ingress-nginx"} | detected_level="error" [5m]))',
+    ],
+    [
+      '{app="a"} | json | status="502"',
+      'sum(count_over_time({app="a"} | json | status="502" | drop __error__, __error_details__ | keep app [5m]))',
+    ],
+  ])('an alert made from log lines counts them: %s', async (text, want) => {
+    const s = await open(text);
     const states: string[] = [];
     s.router.subscribe((r) => states.push(JSON.stringify(r.location.state)));
     fireEvent.click(screen.getByRole('button', { name: 'Create alert' }));
     await waitFor(() => {
       expect(s.router.state.location.pathname).toMatch(/alerts\/rules\/new$/);
     });
-    expect(states.join()).toContain(
-      'sum(count_over_time({app=\\"a\\"} | json | status=\\"502\\" | drop __error__, __error_details__ | keep pulsus_dash_field [5m]))',
-    );
+    expect(states.join()).toContain(`"query":${JSON.stringify(want)}`);
   });
 });
 

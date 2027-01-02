@@ -117,6 +117,13 @@ describe('unit:logql-everything', () => {
       expect(without(q, part, everything)).toBe(want);
     });
 
+    it('turned into its opposite it asks for something', () => {
+      const begins = { all: [ALL], isNow: true };
+      const at = { from: 1, to: 15 };
+      const r = editQuery('{service="edge"}', { do: 'negate', at }, { everything: ALL, begins });
+      expect(r.ok && r.text).toBe(ALL);
+    });
+
     it('that of another time is no filter either', () => {
       const now = '{service=~".+"}';
       expect(without(`${ALL} |= "x"`, '|= "x"', now, [ALL])).toBe('');

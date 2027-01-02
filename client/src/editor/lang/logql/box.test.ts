@@ -269,7 +269,7 @@ describe('unit:logql-reader box', () => {
       'No field statuscode was found in the lines looked at. Did you mean status?',
     ]);
     expect(notices('status:1', null)).toEqual([
-      'The fields aren’t known yet, so status can’t be looked up.',
+      'The fields couldn’t be looked up, so nobody knows whether status is one. Press Enter to try again.',
     ]);
   });
 

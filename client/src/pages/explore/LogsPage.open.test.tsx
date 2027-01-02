@@ -25,6 +25,7 @@ import {
   listItems,
   fieldsAnswer,
   page,
+  rowsOf,
   logsUrl,
   runKey,
   setDraft,
@@ -138,7 +139,7 @@ describe('unit:logs-open', () => {
     expect(screen.queryByRole('button', { name: 'shop' })).toBeNull();
   });
 
-  it('the list says that it is read; when that fails another try opens it', async () => {
+  it('the list says that it is read; when that fails it can be tried again', async () => {
     const s = await open(undefined);
     let fail: () => void = () => undefined;
     const real = s.api.logLabels.bind(s.api);
@@ -156,6 +157,10 @@ describe('unit:logs-open', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The list could not be read.');
     s.api.logLabels = real;
     await press('Retry');
+    // It doesn't open by itself: somebody may be writing by then.
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('button', { name: /Label$/ })).toHaveFocus();
+    await press(/Label$/);
     expect(await screen.findByRole('option', { name: 'app' })).toBeInTheDocument();
   });
 
@@ -387,6 +392,172 @@ describe('unit:logs-open', () => {
     expect(isStart()).toBe(true);
     expect(box()).toHaveValue('slower');
     expect(s.logs).toHaveLength(0);
+  });
+
+  /** Names of labels that are answered by hand, one read after the other. */
+  const byHand = (s: Opened) => {
+    const reads: { readonly resolve: () => void; readonly reject: () => void }[] = [];
+    s.api.logLabels = () =>
+      new Promise((resolve, reject) => {
+        reads.push({
+          resolve: () => {
+            resolve({ values: ['app', 'pod'] } as never);
+          },
+          reject: () => {
+            reject(new ApiError('unavailable', 'x'));
+          },
+        });
+      });
+    return reads;
+  };
+
+  it.each(['another time', 'Refresh now'])(
+    'words that wait for the names go on waiting through %s',
+    async (what) => {
+      const s = await open(undefined);
+      const reads = byHand(s);
+      type('app:shop');
+      await enter();
+      if (what === 'Refresh now') await press(what);
+      else await range(s, '2026-01-02T00:00:00.000Z');
+      expect(reads).toHaveLength(2);
+      reads[1]?.resolve();
+      await flush();
+      expect(queryOf(s)).toBe('{app="shop"}');
+    },
+  );
+
+  const NOT_READ = /^The fields couldn’t be looked up, so nobody knows whether/;
+
+  it('names that can’t be read: nothing runs, the words stay, and Enter tries again', async () => {
+    const s = await open(undefined);
+    const reads = byHand(s);
+    type('app:shop slow');
+    await enter();
+    reads[0]?.reject();
+    await flush();
+    expect(screen.getByText(NOT_READ)).toHaveTextContent('whether app is one');
+    expect(box()).toHaveValue('app:shop slow');
+    expect(asked(s)).toEqual(NOTHING);
+    expect(isStart()).toBe(true);
+    await enter();
+    expect(screen.queryByText(NOT_READ)).toBeNull();
+    expect(reads).toHaveLength(2);
+    reads[1]?.resolve();
+    await flush();
+    expect(queryOf(s)).toBe('{app="shop"} |= "slow"');
+  });
+
+  it('fields that can’t be read: the same', async () => {
+    const s = await open(undefined);
+    type('status:502 slow');
+    await enter();
+    await s.begins[0]?.resolve(beginAnswer());
+    await s.fields[0]?.reject(new ApiError('timeout', 'x'));
+    await flush();
+    expect(screen.getByText(NOT_READ)).toHaveTextContent('whether status is one');
+    expect(box()).toHaveValue('status:502 slow');
+    expect(queryOf(s)).toBeNull();
+    expect(s.logs).toHaveLength(0);
+    expect(isStart()).toBe(true);
+    await enter();
+    expect(s.fields).toHaveLength(2);
+    await s.fields[1]?.resolve(fieldsAnswer());
+    await flush();
+    expect(queryOf(s)).toBe(`${ALL} |= "slow" | json | status="502"`);
+  });
+
+  it('over lines whose fields can’t be read nothing is said to be no field either', async () => {
+    const s = await open('{app="a"}', false);
+    await waitFor(() => {
+      expect(s.logs).toHaveLength(1);
+    });
+    await s.logs[0]?.resolve(page(rowsOf(3)));
+    await waitFor(() => {
+      expect(s.fields).toHaveLength(1);
+    });
+    await s.fields[0]?.reject(new ApiError('timeout', 'x'));
+    type('status:502');
+    await enter();
+    expect(screen.getByText(NOT_READ)).toBeInTheDocument();
+    expect(queryOf(s)).toBe('{app="a"}');
+    await enter();
+    await s.fields[1]?.resolve(fieldsAnswer());
+    await flush();
+    expect(queryOf(s)).toBe('{app="a"} | json | status="502"');
+  });
+
+  it('a field that a sample hasn’t is said to be none of the lines looked at', async () => {
+    const s = await open(undefined);
+    type('colour:red');
+    await enter();
+    await s.begins[0]?.resolve(beginAnswer());
+    await s.fields[0]?.resolve(fieldsAnswer());
+    await flush();
+    expect(
+      screen.getByText(/no field colour was found in the lines looked at\.$/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/there is no field/i)).toBeNull();
+  });
+
+  it('a chosen place stays with the words, through Enter and a failure', async () => {
+    const s = await open(undefined);
+    type('status:502');
+    await enter();
+    await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'refused' }));
+    await chooseLabel('app');
+    await press('shop');
+    await enter();
+    expect(s.fields).toHaveLength(1);
+    await s.fields[0]?.reject(new ApiError('timeout', 'x'));
+    await flush();
+    expect(screen.getByText(NOT_READ)).toBeInTheDocument();
+    await enter();
+    expect(s.fields[1]?.req.query).toBe('{app="shop"}');
+    await s.fields[1]?.resolve(fieldsAnswer());
+    await flush();
+    expect(queryOf(s)).toBe('{app="shop"} | json | status="502"');
+  });
+
+  it('Enter tries again when the query for everything didn’t come', async () => {
+    const s = await open(undefined);
+    type('slow');
+    await enter();
+    await enter();
+    expect(s.begins).toHaveLength(1);
+    await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'slow' }));
+    await enter();
+    expect(s.begins[1]?.req.retry).toBe(true);
+    await s.begins[1]?.resolve(beginAnswer());
+    await flush();
+    expect(queryOf(s)).toBe(`${ALL} |= "slow"`);
+  });
+
+  it.each(['words', 'a text', 'a field'])(
+    '%s that wait bring nobody back from another page',
+    async (what) => {
+      const s = await open(undefined);
+      if (what === 'a text') await addText('slow');
+      else {
+        type(what === 'words' ? 'slow' : 'status:502');
+        await enter();
+      }
+      if (what === 'a field') await s.begins[0]?.resolve(beginAnswer());
+      const end = s.router.navigate('/t/demo/query/promql');
+      if (what === 'a field') await s.fields[0]?.resolve(fieldsAnswer());
+      else await s.begins[0]?.resolve(beginAnswer());
+      await act(() => end);
+      await flush();
+      expect(s.router.state.location.pathname).toMatch(/promql$/);
+    },
+  );
+
+  it('all but what is left out anyway is asked for', async () => {
+    const s = await open('{app="edge"}');
+    await press('Turn “app is edge” into its opposite');
+    await s.begins[0]?.resolve(beginAnswer());
+    await flush();
+    expect(queryOf(s)).toBe(ALL);
   });
 
   it('a word that is no field is said, and nothing runs', async () => {

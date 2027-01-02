@@ -178,6 +178,29 @@ describe('unit:logql-count one stretch', () => {
     }
   });
 
+  it('a filter that brings a parser after an average brings the drop, too', () => {
+    const measure: CountEdit = {
+      do: 'measure',
+      measure: { of: 'avg', field: 'level', as: 'number' },
+      field: level,
+    };
+    const not: CountEdit = { do: 'not', field: status, values: ['500'] };
+    const rest = '| keep level | unwrap level | __error__="" [$__interval])';
+    expect(press(LINES, measure, not, back)).toEqual([
+      `avg_over_time(${LINES} ${rest}`,
+      `avg_over_time(${LINES} | json | status!="500" ${DROP} ${rest}`,
+      `${LINES} | json | status!="500"`,
+    ]);
+  });
+
+  it('what is left of a typed group is what a press wrote, and goes with the count', () => {
+    const text = `sum by (level) (rate(${LINES} | json ${DROP} | keep level [5m]))`;
+    expect(press(text, { do: 'ungroup', name: 'level' }, back)).toEqual([
+      `sum(rate(${LINES} | json ${DROP} | keep app [5m]))`,
+      `${LINES} | json`,
+    ]);
+  });
+
   it('keeps a label that the selector still has', () => {
     const text = '{app="shop", pod="p"} | json';
     const none: CountEdit = { do: 'only', field: app, values: [] };

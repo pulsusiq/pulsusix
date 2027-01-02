@@ -677,7 +677,7 @@ describe('unit:logs-open', () => {
         expect(s.begins).toHaveLength(1);
         if (event === 'another time') await range(s, OTHER);
         else if (event === 'a link') await link(s, '{app="c"}');
-        else await press(event ?? '');
+        else await press(event);
         for (const b of s.begins) await b.resolve(beginAnswer());
         await flush();
         const ends = event === 'Clear' ? '' : event === 'a link' ? '{app="c"}' : null;

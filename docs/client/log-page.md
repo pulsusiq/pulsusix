@@ -36,8 +36,12 @@ load or a board.
 
 ## The start, and the query for everything
 
-[T09-030](../../designs/technical/T09-query-editors.md#t09-030--nothing-is-searched-until-somebody-asks). Without a query the page reads the names of labels and the values of one (`useLogLabels`), and nothing else: `Places` shows in place of chart and lines, with *All logs* (`onAll`) in its head and without counts. It is a `Section` of the kit in each of its states, in the hue of labels. `wanted` says that somebody asked for
-everything in this visit, by *All logs* or by something without a place to look in. Only then is there a question at an empty query; *Clear* ends it, and so does its answer when nothing waits for it any more.
+[T09-030](../../designs/technical/T09-query-editors.md#t09-030--nothing-is-searched-until-somebody-asks). Without a query the page asks nothing about logs. `Places` shows in place of chart and lines: a `Section` of the kit in each of its states, in the hue of labels, with *All logs* (`onAll`) in its head and a `Select` of the labels in which none is chosen.
+
+- **The names of the labels** are read once somebody needs them (`needNames`): when that list opens, or on the focus in the box or the text and on typing in the box. A focus that the page sets itself (`focusByPage`) reads nothing. The need is for one time range and press of Refresh now, and ends with a query.
+- **The values** are read of the label that is chosen, in every state of `Places`, and up to 120 are shown; the field finds the others.
+- **`wanted`** says that somebody asked for everything in this visit, by *All logs* or by something without a place to look in. Only then is there a question at an empty query; *Clear* ends it, and so does its answer when nothing waits for it any more.
+- **Words that may be fields** (`status:502`) run nothing at first. `probeOf` gives the query that the rest of the box makes, or the one for everything, and its fields alone are read. Then the whole box runs, once and as one step. `app:shop` needs only the names (`waits: 'names'`).
 
 `useBegin` asks `POST query/logql/begin` ([T07-042](../server/pulsusdb.md#a-query-of-everything-t07-042)) when the
 query that runs has no label with a value, when some label has any value (`=~".+"`), and when something is `wanted`. A query with a place of its own asks nothing. While the answer is `pending` it
@@ -45,9 +49,9 @@ asks again every 2 s, 30 times at most. It ends after three failures in a row, t
 
 - **`fill` puts it into the address:** as a step for *All logs*, and without one in place of a query that it filled in before and nobody has touched (`Step.isFilled`), when the range has another. The same text typed, linked, saved or left over after a click is the person's own. A text that was typed
   meanwhile stays in the field (`LogQueryControl.value` holds the field back).
-- **`editQuery` takes it as `everything`.** It is put into a text without a place, and when an edit takes the last label away and something else is left. With `mayBeEmpty`, as the page asks, an edit after which no filter is left (`asksNothing`) gives an empty text, for which it isn't needed. The first *is* on a label takes its matchers out, if the one with any value
+- **`editQuery` takes it as `everything`.** It is put into a text without a place, and when an edit takes the last label away and something else is left. With `begins`, the queries for everything known by now, an edit after which no filter is left (`asksNothing`) gives an empty text, for which none is needed. Parsers and formats are no filters. While that of this time isn't known, what is left out of a label with any value counts as set by the page. The first *is* on a label takes its matchers out, if the one with any value
   is among them. Without it such an edit is refused with `needs-label`.
-- **What waits:** a row of a text in `LineTexts` (`waits`), the words in the box (`waits: 'place'`), any other press (`later`). Words that only the fields can tell (`waits: 'fields'`) let everything run first. Each runs once the query is there, or a value was chosen, unless the text has been changed since.
+- **What waits:** a row of a text in `LineTexts` (`waits`), the words in the box (`waits: 'place'`), any other press (`later`). A place that is chosen for words that wait goes along with them. Each runs once the query is there, or a value was chosen, unless the text has been changed since.
   It belongs to the query that it was asked in: a link, Back, a saved query, Undo, Clear or a run of another query is another `visit()`, and then it only stays where it was written.
 - **What the page says** follows from the query's text and the answer alone (`everythingNote`), so a reload and a link have it too. Where another range has another answer, the earlier ones of the visit still tell what the query leaves out, without a share. An alert made of it gets the sentence in its `prefill.note`.
 
@@ -121,7 +125,7 @@ The page fills the window from 1,000 px on: only the fields, the lines and many 
 ## The box
 
 - While the fields of the query aren't known, words run at once and `field:value` stays in the box. It goes on by itself when the fields are there.
-- Before the query for everything is there only the labels are known. Other names wait for the fields, since they may be some.
+- Without a query only the labels are known. Other names are looked up among the fields, since they may be some, before anything runs.
 - `level:` means the field that the server names as the level's. Before that is known it waits; it is never taken for a label called `level`.
 - The suggestions open on a press into the box, on typing and on the arrow keys, not when a click elsewhere or `/` puts the focus there: they would cover the query and the fields.
 - Suggestions come from the fields of the sample; the values of the field that is typed are asked for (`field-values`, or the label's values before any query).
@@ -160,9 +164,9 @@ The page fills the window from 1,000 px on: only the fields, the lines and many 
 | The query for everything (`logql/begin`) | When all logs or something without a place to look in is asked for, and for what is said of a query about everything. Never at the start | 0 |
 | Lines (`logql/range`) | Each run; pages while scrolling | 0 |
 | Volume | Each run, but not for a query that counts | 1 |
-| Fields | Once the lines are there | 1 |
+| Fields | Once the lines are there; without a query, for words in the box that may be some | 1 |
 | Values of an open field: the level, one with values taken in, one with more values than the sample gives, one opened by hand. Of a typed field | With the fields; on opening; on typing `field:` | 2 |
-| Names and values of labels | Once a visit and range; values only for the places and the box | 2 |
+| Names and values of labels | Once a visit and range, without a query only when somebody needs them; values only of a label that was chosen, and for the box | 2 |
 | Lines and errors of the places (`logql/places`, one read) | With the places when there is no query for everything, not at the start, up to a day; again when an auto-refresh has moved the range by a minute, and on the next visit when the count wasn't finished. Cancelled when a place is chosen | 2 |
 | Lines without one of the filters (`fields`) | When nothing was found: one after the other from the last, four at most, until there are lines | 1 |
 
@@ -179,13 +183,13 @@ The page fills the window from 1,000 px on: only the fields, the lines and many 
 | Another query | The lines, bars and fields from before, dimmed (`data-old`), never across tenants or label filters |
 | Slow, from 3 s | How long, "Last 15 minutes", Stop, over the lines |
 | Stopped | The lines from before, "Read again" |
-| Too many streams | Values of a label to look in: the best of `PLACES` that the query doesn't pin down. No shorter time, as that doesn't help. *Leave out* the values that `begin` found too large, unless the query names that label itself |
+| Too many streams | Labels to choose a place by, and the values of the one that is chosen. No shorter time, as that doesn't help. *Leave out* the values that `begin` found too large, unless the query names that label itself |
 | Too much for other reasons, or too late | A shorter time, errors only, or again |
 | No lines | `inTheWay` looks for the filter that leaves none: how many lines there are without it, and a button for that. When none alone does, a longer range is the main button. The buttons come with the answer, so none changes under the pointer |
 | An error in the text | Underlined and said below; "Add the closing bracket" when that is it. Lines from before stay |
-| No query | *All logs*, and places to look in, without numbers |
+| No query | *All logs*, and the labels to choose one of, then its values, without numbers |
 | *All logs*, or a text without a place, before the query for everything is there | Grey rows; from 3 s on how long |
-| All logs asked for, but no query for everything | Why, *Try again* if that can help, and the same places as above, of any label, with their errors and lines. A place without says why: none in this time, too many streams, or not counted yet. In short beside the name, in words for screen readers and as a hint on hover and focus. A count that failed, or a range over a day, is said above the list, and as of when the numbers are once they are 5 minutes behind the range |
+| All logs asked for, but no query for everything | Why, *Try again* if that can help, and the labels; the values of the one that is chosen, with their errors and lines. A place without says why: none in this time, too many streams, or not counted yet. In short beside the name, in words for screen readers and as a hint on hover and focus. A count that failed, or a range over a day, is said above the list, and as of when the numbers are once they are 5 minutes behind the range |
 | Too many streams, in a query that a click can't change | What to change in its text, and no places (`takesPlace`) |
 | Stopped or failed on the first read | No grey rows, and nothing says that it is read |
 

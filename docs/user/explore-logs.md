@@ -7,11 +7,11 @@ to see or not, and read the query that comes of it. If you know the language, wr
 
 ## Start: choose where to look
 
-The page opens without searching anything, and changing the time range or refreshing doesn't search either. Begin in one of these ways:
+The page opens without reading anything, and changing the time range or refreshing doesn't either. Begin in one of these ways:
 
 - Press **All logs** for the newest lines of all logs in the time range, their volume and their fields.
-- Choose a service in the list, or another label in the field above it. The find field narrows a long list.
-- Write what to look for: a text in the row on top, words in the search box, or a query. A text needs no service; it is then looked for in all logs.
+- **Choose a label**, such as the one for the service, and then one of its values. The first 120 are listed; the field beside it finds the others.
+- Write what to look for: a text in the row on top, words in the search box, or a query. A text needs no service; it is then looked for in all logs. For a word such as `status:500` the page first looks up whether there is such a field.
 
 **Clear** brings you back here, and so does taking away the last filter. **Undo** and the browser's **Back** lead back from **All logs** too.
 
@@ -26,8 +26,8 @@ says so beside the lines: "Lines with service". Lines without it may exist, whic
 - **A query that you type without a label**, such as `|= "timeout"` or `{}`, stays as you typed it, and rows, box and fields work all the same. If you run it as it is the source refuses it, and
   **Look in everything** puts the label in.
 
-Sometimes there is no query for all logs: the source refuses it whatever is left out, or doesn't answer in time. The page says which, offers **Try again** when that can help, and lists the values of a
-label. Choose one, or another label in the list beside them. A moment after the names come the errors (with a red mark) and the lines of each. Rest the mouse on one, or go to it with **Tab**, to
+Sometimes there is no query for all logs: the source refuses it whatever is left out, or doesn't answer in time. The page says which, offers **Try again** when that can help, and has the
+labels to choose from. Choose one, and then a value of it. A moment after the values come the errors (with a red mark) and the lines of each. Rest the mouse on one, or go to it with **Tab**, to
 read its numbers in full. Where there are none it says why:
 
 | Beside the name | It means |

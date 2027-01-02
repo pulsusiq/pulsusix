@@ -12,6 +12,7 @@ const q = (page: Page) => searchOf(page)['q'];
 const rows = (page: Page) =>
   page.getByRole('list', { name: 'Log lines' }).locator('[data-log-row]');
 const all = (page: Page) => page.getByRole('button', { name: 'All logs' });
+const label = (page: Page) => page.getByRole('button', { name: /Label$/ });
 const start = (page: Page) => page.getByRole('heading', { name: 'Choose where to look' });
 const wide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
 /** The empty row, which is always there. */
@@ -28,11 +29,22 @@ test.describe('e2e:logs-open', () => {
       await page.setViewportSize({ width, height: 844 });
       await open(page, '/t/demo/query/logql');
       await expect(start(page)).toBeVisible();
-      await expect(page.locator('[data-log-places] li button').first()).toBeVisible();
+      await expect(page.locator('[data-log-places] li')).toHaveCount(0);
       await expect(rows(page)).toHaveCount(0);
       expect(q(page)).toBeUndefined();
       await animationsDone(page);
       expect(await wide(page)).toBeLessThanOrEqual(width);
+      // The labels, and the values of the one that is chosen.
+      await label(page).click();
+      await page.getByRole('option', { name: 'service_name' }).click();
+      const stub = page.locator('[data-log-places] li button');
+      await expect(stub).toHaveText(['stub']);
+      await animationsDone(page);
+      expect(await wide(page)).toBeLessThanOrEqual(width);
+      await stub.click();
+      await expect.poll(() => q(page)).toBe('{service_name="stub"}');
+      await page.getByRole('button', { name: 'Clear', exact: true }).click();
+      await expect(stub).toHaveCount(0);
       await all(page).click();
       await expect(rows(page).first()).toBeVisible();
       await expect.poll(() => q(page)).toBe(ALL);
@@ -76,7 +88,7 @@ test.describe('e2e:logs-open looks', () => {
         }, theme);
         await page.setViewportSize({ width, height: 844 });
         await open(page, '/t/demo/query/logql');
-        await expect(page.locator('[data-log-places] li button').first()).toBeVisible();
+        await expect(start(page)).toBeVisible();
         expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
         await animationsDone(page);
         expect(await axeSerious(page)).toEqual([]);
@@ -138,24 +150,30 @@ test.describe('e2e:logs-open waits', () => {
   test.skip(PREVIEW, NEEDS_BFF);
   test.use({ baseURL: HTTP_BFF });
 
-  test('the start asks for names only, also for another time and on a refresh', async ({
+  test('the start asks nothing about logs, also for another time and on a refresh', async ({
     page,
   }) => {
     const asked: string[] = [];
     await begins(page);
     page.on('request', (r) => {
       const { pathname } = new URL(r.url());
-      if (pathname.startsWith('/api/dash/v1/query/logql/')) asked.push(pathname.slice(25));
+      if (/log|label|list/.test(pathname) && pathname.startsWith('/api/')) asked.push(pathname);
     });
     await open(page, '/t/demo/query/logql?from=now-1h&to=now&refresh=off');
-    await expect(page.locator('[data-log-places] li button').first()).toBeVisible();
+    await expect(start(page)).toBeVisible();
     await page.getByRole('button', { name: 'Refresh now' }).click();
     await page.getByRole('radiogroup', { name: 'Quick range' }).getByRole('radio').last().click();
-    await expect(page.locator('[data-log-places] li button').first()).toBeVisible();
+    await expect.poll(() => searchOf(page)['from']).toBe('now-7d');
+    await label(page).hover();
     await page.waitForTimeout(1000);
-    expect(asked.filter((p) => !p.startsWith('label'))).toEqual([]);
+    expect(asked).toEqual([]);
+    await label(page).click();
+    await expect(page.getByRole('option').first()).toBeVisible();
+    expect(asked).toHaveLength(1);
+    await page.keyboard.press('Escape');
     await all(page).click();
-    await expect.poll(() => asked).toEqual(expect.arrayContaining(['begin', 'range', 'volume']));
+    for (const path of ['begin', 'range', 'volume'])
+      await expect.poll(() => asked).toContain(`/api/dash/v1/query/logql/${path}`);
   });
 
   test('a text written before the query is there runs with it', async ({ page }) => {

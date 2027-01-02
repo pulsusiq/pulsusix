@@ -618,13 +618,13 @@ export async function logqlLoop(s: Script): Promise<void> {
     // Back to the start (T09-030): another label, a value of it, and all logs.
     await s.on('button "Clear"');
     await expect(page.getByRole('heading', { name: 'Choose where to look' })).toBeVisible();
-    await pickIn('button "service_name Label"', 'Label', 1);
+    await pickIn('button "Choose a label Label"', 'Label', 1);
     for (const pod of ['stub-0', 'stub-1', 'stub-2']) {
       await s.on(`button "${pod}"`);
       await expect.poll(q).toBe(`{pod="${pod}"}`);
       await s.on('button "Undo"');
       await expect.poll(() => q() ?? '').toBe('');
-      await pickIn('button "service_name Label"', 'Label', 1);
+      await pickIn('button "Choose a label Label"', 'Label', 1);
     }
     await pickIn('button "pod Label"', 'Label', 2);
     await s.on('button "stub"');

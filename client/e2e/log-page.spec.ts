@@ -286,6 +286,8 @@ test.describe('e2e:log-page no lines', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, '/t/demo/query/logql');
     await page.getByRole('button', { name: 'All logs' }).click();
+    await page.getByRole('button', { name: /Label$/ }).click();
+    await page.getByRole('option').first().click();
     const place = page.locator('[data-log-places] li button').first();
     const name = place.locator('span').first();
     await expect(place).toBeVisible();

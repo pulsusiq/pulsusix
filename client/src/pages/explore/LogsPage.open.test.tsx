@@ -349,7 +349,7 @@ describe('unit:logs-open', () => {
   it.each([`${ALL} |= "x"`, '{app="b"} | json'])(
     'a link with %s, the filter taken away at once: it is the start',
     async (q) => {
-      const s = await open(q, false);
+      await open(q, false);
       await press(q.includes('json') ? 'Remove “app is b”' : 'Remove “contains x”');
       expect(isStart()).toBe(true);
     },
@@ -551,6 +551,164 @@ describe('unit:logs-open', () => {
       expect(s.router.state.location.pathname).toMatch(/promql$/);
     },
   );
+
+  describe('whatever waits, and whatever happens', () => {
+    const OTHER = '2026-01-02T00:00:00.000Z';
+    const CASES = {
+      names: { box: 'app:shop', runs: '{app="shop"}' },
+      fields: { box: 'status:502', runs: `${ALL} | json | status="502"` },
+      'the query for everything': { box: 'slow', runs: `${ALL} |= "slow"` },
+      'all logs': { box: null, runs: ALL },
+    } as const;
+    const KINDS = Object.keys(CASES) as (keyof typeof CASES)[];
+    /** The page with something that waits, and what answers all that is asked from then on. */
+    const waiting = async (kind: keyof typeof CASES) => {
+      const s = await open(undefined, false);
+      const reads = byHand(s);
+      if (kind === 'fields') {
+        act(() => {
+          box().focus();
+        });
+        await flush();
+        reads[0]?.resolve();
+        await flush();
+      }
+      if (CASES[kind].box === null) await press('All logs');
+      else {
+        type(CASES[kind].box);
+        await enter();
+      }
+      if (kind === 'fields') {
+        await s.begins[0]?.resolve(beginAnswer());
+        expect(s.fields).toHaveLength(1);
+      }
+      const answerAll = async (ok = true) => {
+        const down = new ApiError('unavailable', 'x');
+        for (let i = 0; i < 3; i++) {
+          for (const r of reads)
+            if (ok) r.resolve();
+            else r.reject();
+          await flush();
+          for (const b of s.begins) await (ok ? b.resolve(beginAnswer()) : b.reject(down));
+          for (const x of s.fields) await (ok ? x.resolve(fieldsAnswer()) : x.reject(down));
+        }
+      };
+      return { ...s, answerAll, runs: CASES[kind].runs };
+    };
+
+    describe.each(KINDS)('%s', (kind) => {
+      it.each(['another time', 'Refresh now', 'Enter again'])('%s: it runs', async (event) => {
+        const s = await waiting(kind);
+        if (event === 'another time') await range(s, OTHER);
+        else if (event === 'Refresh now') await press(event);
+        else if (kind !== 'all logs') await enter();
+        await s.answerAll();
+        expect(queryOf(s)).toBe(s.runs);
+      });
+
+      it.each(['Clear', 'Undo', 'a link', 'another tenant'])(
+        '%s: nothing runs of it any more',
+        async (event) => {
+          const s = await waiting(kind);
+          if (event === 'Clear') await press(event);
+          else if (event === 'Undo') {
+            // Something to undo: a text that was typed and not run.
+            setDraft('|= "x"');
+            await undoKey();
+          } else if (event === 'a link') await link(s, '{app="c"}');
+          else await act(() => s.router.navigate(logsUrl(undefined, '', 'sandbox')));
+          await flush();
+          await s.answerAll();
+          expect(queryOf(s) ?? '').toBe(event === 'a link' ? '{app="c"}' : '');
+          if (event !== 'a link') expect(isStart()).toBe(true);
+        },
+      );
+
+      it('a failure is said, also at another time, and can be tried again', async () => {
+        const s = await waiting(kind);
+        await s.answerAll(false);
+        expect(queryOf(s)).toBeNull();
+        const said = () =>
+          screen.queryByText(NOT_READ) ??
+          screen.queryByRole('heading', { name: 'The source didn’t answer' });
+        expect(said()).toBeInTheDocument();
+        await range(s, OTHER);
+        if (said() !== null) {
+          if (kind === 'all logs') await press('Try again');
+          else await enter();
+        }
+        await s.answerAll();
+        expect(queryOf(s)).toBe(s.runs);
+      });
+    });
+
+    it.each(['another time', 'Refresh now', 'Clear', 'a link'])(
+      'words over lines whose fields are read: %s',
+      async (event) => {
+        const s = await open('{app="a"}', false);
+        await waitFor(() => {
+          expect(s.logs).toHaveLength(1);
+        });
+        type('status:502');
+        await enter();
+        if (event === 'another time') await range(s, OTHER);
+        else if (event === 'a link') await link(s, '{app="c"}');
+        else await press(event);
+        if (event !== 'Clear') {
+          await waitFor(() => {
+            expect(s.logs).toHaveLength(2);
+          });
+        }
+        for (const l of s.logs) await l.resolve(page(rowsOf(3)));
+        for (const x of s.fields) await x.resolve(fieldsAnswer());
+        await flush();
+        const ends = { Clear: '', 'a link': '{app="c"}' }[event];
+        expect(queryOf(s) ?? '').toBe(ends ?? '{app="a"} | json | status="502"');
+      },
+    );
+
+    const ENDS = ['another time', 'Refresh now', 'a link', 'Clear'];
+    it.each(['press', 'row'].flatMap((what) => ENDS.map((event) => [what, event])))(
+      'a %s that waits for everything: %s',
+      async (what, event) => {
+        const s = await open(what === 'press' ? '{app="b"} |= "x"' : undefined);
+        if (what === 'press') await press('Remove “app is b”');
+        else await addText('x');
+        expect(s.begins).toHaveLength(1);
+        if (event === 'another time') await range(s, OTHER);
+        else if (event === 'a link') await link(s, '{app="c"}');
+        else await press(event ?? '');
+        for (const b of s.begins) await b.resolve(beginAnswer());
+        await flush();
+        const ends = event === 'Clear' ? '' : event === 'a link' ? '{app="c"}' : null;
+        expect(queryOf(s) ?? '').toBe(ends ?? `${ALL} |= "x"`);
+      },
+    );
+
+    it('a list of labels that failed to open takes the focus from nobody later', async () => {
+      const s = await open(undefined);
+      const reads = byHand(s);
+      await press(/Label$/);
+      reads[0]?.reject();
+      await flush();
+      await range(s, OTHER);
+      act(() => {
+        box().focus();
+      });
+      await flush();
+      reads[1]?.resolve();
+      await flush();
+      expect(screen.queryByRole('listbox', { name: /Label/ })).toBeNull();
+      expect(box()).toHaveFocus();
+    });
+
+    it('words over a query that is too long to run end in a message', async () => {
+      await open(`{app="a"} |= "${'x'.repeat(140_000)}"`, false);
+      type('status:502');
+      await enter();
+      expect(screen.getByText(NOT_READ)).toBeInTheDocument();
+    });
+  });
 
   it('all but what is left out anyway is asked for', async () => {
     const s = await open('{app="edge"}');

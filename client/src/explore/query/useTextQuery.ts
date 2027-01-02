@@ -279,7 +279,8 @@ export function useTextQuery(
   }, []);
   /** Whether the page is there, of the same tenant. Its code stays while that of the next page is on its way: it is left by then. */
   const isHere = useCallback((): boolean => {
-    const next = router?.state.navigation.location?.pathname;
+    // The router may have arrived there while this page is still drawn.
+    const next = (router?.state.navigation.location ?? router?.state.location)?.pathname;
     return (
       isShown.current &&
       seen.current.steps === steps &&

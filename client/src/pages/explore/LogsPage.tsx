@@ -133,6 +133,18 @@ function keepFocus(): void {
   focusByPage(document.querySelector<HTMLElement>('[data-query] input[data-log-box]'));
 }
 
+/** What the words in the box wait for, and go on by themselves. Every way out of it is in the log page's docs. */
+interface Waits {
+  /** The query for everything; the fields; the names of the labels; `again`: a lookup failed, and Enter makes it anew. */
+  readonly for: 'place' | 'fields' | 'names' | 'again';
+  /** Another query has come: then nothing waits. */
+  readonly visit: string;
+  /** Without a query: the text and the edits of it that say in which lines the fields are looked up. */
+  readonly of?: { readonly text: string; readonly edits: readonly Edit[] };
+  /** A place that was chosen for them. */
+  readonly place?: Edit;
+}
+
 export function LogsPage(): JSX.Element {
   const api = useApi();
   const gated = useMemo(() => gatedApi(api, new ReadGate(PAGE_READS)), [api]);
@@ -177,11 +189,18 @@ function LogsView(): JSX.Element {
     [tenant, q, win, range, manualEpoch, exploreFilters.filters],
   );
   const empty = q.trim() === '';
+  const [waits, setWaits] = useState<Waits | null>(null);
   // Without a query the names of the labels are read only once somebody needs them, for this time.
   const [needed, setNeeded] = useState<string | null>(null);
   const names = `${tenant}|${range}|${String(manualEpoch)}`;
   if (needed !== null && (needed !== names || !empty)) setNeeded(null);
-  const labels = useLogLabels(ask, null, '', !empty || needed === names);
+  const labels = useLogLabels(
+    ask,
+    null,
+    '',
+    // Words that wait for them do so at any time.
+    !empty || needed === names || waits?.for === 'names',
+  );
   const { failed: noNames, retry: readNames } = labels;
   const needNames = useCallback(() => {
     if (empty) setNeeded(names);
@@ -206,7 +225,7 @@ function LogsView(): JSX.Element {
     ask,
     wanted !== null || (!empty && lacksPlace(read)) || mayBeEverything(read),
   );
-  const everything = begin.text;
+  const { text: everything, why, retry } = begin;
   // Those of other times, which a query may still come from.
   const [given, setGiven] = useState<{ readonly of: string; readonly all: readonly LogBegin[] }>({
     of: tenant,
@@ -225,8 +244,10 @@ function LogsView(): JSX.Element {
     [given.all, everything],
   );
   const query = useLogQuery(q, saved, set, editorRef, labelNames, tenant, everything, begins);
-  const { draft, now, apply, fill, run, undo, redo, visit, turnAway } = query;
+  const { draft, now, apply, fill, run, undo, redo, visit, turnAway, isHere } = query;
   if (wanted !== null && wanted.visit !== visit()) setWanted(null);
+  // What was written for another query stays in the box.
+  if (waits !== null && waits.visit !== visit()) setWaits(null);
   // What the page filled in by itself is the one of the range that is chosen, until somebody touches it.
   const isFilled = query.isFilled();
   useEffect(() => {
@@ -320,18 +341,8 @@ function LogsView(): JSX.Element {
 
   /** The fields are open as a sheet. */
   const [sheet, setSheet] = useState(false);
-  /** What the box waits for, and goes on by itself: the query for everything, the fields, the names of the labels. */
-  const [waits, setWaits] = useState<{
-    readonly for: 'place' | 'fields' | 'names';
-    readonly visit: string;
-    /** Without a query: the text and the edits of it that say in which lines the fields are looked up. */
-    readonly of?: { readonly text: string; readonly edits: readonly Edit[] };
-    /** A place that was chosen for them. */
-    readonly place?: Edit;
-  } | null>(null);
   // Words that may be fields are looked up before anything runs, so that the query runs once.
-  const unsure =
-    empty && waits?.for === 'fields' && waits.visit === visit() ? (waits.of ?? null) : null;
+  const unsure = empty && waits?.for === 'fields' ? (waits.of ?? null) : null;
   const probe = useMemo(
     () => (unsure === null ? null : probeOf(unsure.text, unsure.edits, labelNames, everything)),
     [unsure, labelNames, everything],
@@ -357,19 +368,40 @@ function LogsView(): JSX.Element {
       if (probed === null) return null;
       if (fields.answer !== null && !fields.waiting)
         return withLabels(knownOf(fields.answer, labels.values ?? []), labels.values ?? []);
-      return fields.failed ? knownLabels(labels.values ?? []) : null;
+      return fields.failed ? { ...knownLabels(labels.values ?? []), unread: true } : null;
     }
     if (q.trim() === '')
-      return labels.values === null && !labels.failed ? null : knownLabels(labels.values ?? []);
+      return labels.values !== null
+        ? knownLabels(labels.values)
+        : labels.failed
+          ? { ...knownLabels([]), unread: true }
+          : null;
     if (fields.answer !== null && !fields.waiting)
       return knownOf(fields.answer, labels.values ?? []);
-    const failed = fields.failed || state?.phase === 'failed' || stopped;
-    if (!failed) return null;
+    const failed =
+      fields.failed ||
+      // No lines come to look for fields in.
+      state?.phase === 'failed' ||
+      state?.phase === 'series' ||
+      urlRefusal !== null ||
+      stopped;
+    if (!failed || fields.loading) return null;
     // Of the query before, else only labels: better than to wait for what doesn't come.
-    return fields.answer === null
-      ? knownLabels(labels.values ?? [])
-      : { ...knownOf(fields.answer), complete: false };
-  }, [q, counts, unsure, probed, labels.values, labels.failed, fields, state?.phase, stopped]);
+    const before =
+      fields.answer === null ? knownLabels(labels.values ?? []) : knownOf(fields.answer);
+    return { ...before, complete: false, unread: true };
+  }, [
+    q,
+    counts,
+    unsure,
+    probed,
+    labels.values,
+    labels.failed,
+    fields,
+    state?.phase,
+    urlRefusal,
+    stopped,
+  ]);
 
   const fieldKeys = useMemo(
     () =>
@@ -423,6 +455,8 @@ function LogsView(): JSX.Element {
   );
   const edit = useCallback(
     (edits: Edit | readonly Edit[]): boolean => {
+      // What waited must not bring a person back who is leaving.
+      if (!isHere()) return false;
       const text = draft.get();
       const no = apply(edits);
       setNotices(no === null ? NO_NOTICES : refusal(no));
@@ -439,7 +473,7 @@ function LogsView(): JSX.Element {
       );
       return no === null || no === 'same';
     },
-    [apply, draft, everything, refusal, visit],
+    [apply, draft, everything, isHere, refusal, visit],
   );
   const submit = useCallback(
     (text: string) => {
@@ -455,24 +489,28 @@ function LogsView(): JSX.Element {
         setNotices(NO_NOTICES);
         return;
       }
+      const edits = place === undefined ? plan.edits : [place, ...plan.edits];
+      const chosen = place === undefined ? {} : { place };
+      if (plan.isUnread === true) {
+        setNotices(plan.notices);
+        setWaits({ ...chosen, for: 'again', visit: visit() });
+        return;
+      }
       if (isStart && plan.waits) {
-        box.set(text);
         setNotices(NO_NOTICES);
         if (known === null) {
-          needNames();
-          setWaits({ for: 'names', visit: visit() });
+          setWaits({ ...chosen, for: 'names', visit: visit() });
           return;
         }
-        const of = { text: draft.get(), edits: plan.edits };
+        const of = { text: draft.get(), edits };
         const at = probeOf(of.text, of.edits, labelNames, everything);
         if (!at.ok) {
           setNotices(refusal(at.reason));
           if (at.reason !== 'needs-label' || everything !== null) return;
         }
-        setWaits({ for: 'fields', visit: visit(), of });
+        setWaits({ ...chosen, for: 'fields', visit: visit(), of });
         return;
       }
-      const edits = isTold && place !== undefined ? [place, ...plan.edits] : plan.edits;
       if (edits.length > 0) {
         const no = apply(edits);
         if (no !== null && no !== 'same') {
@@ -488,22 +526,24 @@ function LogsView(): JSX.Element {
       setWaits(plan.waits ? { for: 'fields', visit: visit() } : null);
       setNotices(plan.notices);
     },
-    [
-      known,
-      unsure,
-      waits,
-      now,
-      run,
-      apply,
-      box,
-      draft,
-      labelNames,
-      everything,
-      refusal,
-      visit,
-      needNames,
-    ],
+    [known, unsure, waits, now, run, apply, box, draft, labelNames, everything, refusal, visit],
   );
+  /** Enter in the box. Words that are being looked up go on; a lookup that failed is made anew. */
+  const onEnter = (text: string) => {
+    if (waits === null) {
+      submit(text);
+    } else if (waits.for === 'again') {
+      setNotices(NO_NOTICES);
+      if (empty && labels.values !== null) submit(text);
+      else {
+        if (!empty) fields.retry();
+        else if (noNames) readNames();
+        setWaits({ ...waits, for: empty ? 'names' : 'fields' });
+      }
+    } else if (wanted !== null && why !== null) {
+      if (why !== 'refused') retry();
+    } else if (waits.for === 'place' ? everything !== null : known !== null) submit(text);
+  };
   // What waited goes on when there is a query to look in, or the fields are known.
   const withdraw = useCallback(() => {
     setWanted(null);
@@ -521,14 +561,15 @@ function LogsView(): JSX.Element {
     const l = latest.current;
     const goesOn =
       l.waits !== null &&
-      // Another query came: what it was written for is gone, and it stays in the box.
+      l.waits.for !== 'again' &&
       l.waits.visit === visit() &&
+      isHere() &&
       (l.waits.for === 'place'
         ? everything !== null || !empty
         : // Of a query that is on its way the fields aren't known yet.
           known !== null && (!empty || l.waits.for === 'names' || l.waits.of !== undefined));
     if (goesOn) l.submit(box.get());
-  }, [known, empty, everything, box, visit]);
+  }, [known, empty, everything, box, visit, isHere]);
   const noProbe = probe?.ok === false && everything !== null ? probe.reason : null;
   if (noProbe !== null) {
     // With the query for everything it can't be done either.
@@ -542,7 +583,6 @@ function LogsView(): JSX.Element {
     // What it was for has been withdrawn.
     else if (unsure === null) latest.current.withdraw();
   }, [everything, wanted, unsure, now, fill]);
-  const { why, retry } = begin;
   const beginAnew = useCallback(
     (e: PressEvent, all: boolean) => {
       if (why !== null && why !== 'refused') retry();
@@ -943,7 +983,7 @@ function LogsView(): JSX.Element {
               box={{
                 typed: box,
                 onText: onBox,
-                onSubmit: submit,
+                onSubmit: onEnter,
                 known,
                 answer: fields.answer,
                 ask,
@@ -1014,9 +1054,7 @@ function LogsView(): JSX.Element {
               <LogText
                 id={statusId}
                 notices={
-                  waits !== null &&
-                  waits.for !== 'place' &&
-                  waits.visit === visit() &&
+                  (waits?.for === 'fields' || waits?.for === 'names') &&
                   known === null &&
                   saidNow.length === 0
                     ? said(tl('box.waiting'))

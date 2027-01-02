@@ -66,7 +66,9 @@ export function placeIn(q: LogQuery, everything: string): Splice | null {
     return { from: 0, to, insert: stages.length === 0 ? everything : `${everything} ` };
   }
   if (!selector.closed) return null;
+  const own = matchers(q);
   const inner = matchers(readQuery(everything))
+    .filter((m) => !own.some((o) => isSame(o, m)))
     .map((m) => everything.slice(m.from, m.to))
     .join(', ');
   const [first] = selector.items;

@@ -83,6 +83,12 @@ export function Select<K extends string>({
 }: SelectProps<K>) {
   const id = useId();
   const [wantsOpen, setWantsOpen] = useState(false);
+  // Read in vain: it shuts, and doesn't open by itself when there is something later.
+  const [wasReading, setWasReading] = useState(reading !== null);
+  if (wasReading !== (reading !== null)) {
+    setWasReading(reading !== null);
+    if (reading === null && options.length === 0) setWantsOpen(false);
+  }
   const invalid = error !== null && error !== undefined;
   const item = (o: SelectOption<K>) => (
     <ListBoxItem key={o.id} id={o.id} textValue={o.label} className={cx(styles['option'])}>
@@ -101,7 +107,7 @@ export function Select<K extends string>({
         ? {}
         : {
             allowsEmptyCollection: true,
-            // With nothing to show it stays shut, and opens as soon as there is something.
+            // With nothing to show it stays shut.
             isOpen: wantsOpen && (options.length > 0 || reading !== null),
             onOpenChange: (open: boolean) => {
               setWantsOpen(open);

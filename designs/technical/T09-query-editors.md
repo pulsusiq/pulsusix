@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Review |
-| **Version** | 1.61-rc · 2027-01-02 |
+| **Version** | 1.62-rc · 2027-01-02 |
 | **Milestone** | M-UI1 (PromQL editor, errors on run, completion, explain, controls beside the text, auto-vis hint; LogQL validation on run and label/value completion for LogQL panels) → M-UI2 (pre-run positioned diagnostics and formatting from the WASM parser crates (SRF-078), LogQL detected fields, LogQL ⌘K detection, TraceQL, profile selectors, ⌘K detection for all four, history) → M-UI4 (alert-rule editor, AI explain/generate, virtual-source diagnostics) → M-UI5 (Board variables UI, LogQL/TraceQL builders) |
 | **Related ADRs** | [ADR-0014](../adr/0014-typescript-react-web-client.md), [ADR-0015](../adr/0015-go-bff.md) (supersede ADR-0001, ADR-0002 and ADR-0004), [ADR-0012](../adr/0012-derived-state-in-postgres.md), [ADR-0018](../adr/0018-query-language-modules.md), [ADR-0021](../adr/0021-query-planning-is-server-side.md) |
 | **Source draft** | plans/tech/T09-query-editors.md (not tracked) |
@@ -763,7 +763,7 @@ Tests: `unit:line-texts`, `prop:line-texts`, `unit:line-faults`, `unit:log-line-
 **MUST** — Without a query the log page MUST ask nothing about logs: no query for everything (T07-042), lines, volume, fields, counts, nor names or values of labels, whatever the time range or a refresh. It has *All logs* as its first choice, and a list of labels with none chosen. The names of labels MUST be read only when that list opens, or a person goes to the search box or the text; values only of a label that they choose or write. *All logs* MUST run the newest lines of everything, and the page MUST show the query that runs.
 
 1. *All logs* is a step: Undo and Back lead to the start. What is typed in the text and hasn't run stays there.
-2. What is written with a label of its own waits for the names of the labels at most, and never for everything. A text, word or condition without a label MUST wait for the query for everything and then run with it, unless the person has changed it since. It MUST NOT run on another query that came in between. Where only the lines tell whether a word is a field, the fields alone are read first; the query then runs once, with its filter, as one step.
+2. What is written with a label of its own waits for the names of the labels at most, and never for everything. A text, word or condition without a label MUST wait for the query for everything and then run with it, unless the person has changed it since. It MUST NOT run on another query that came in between. Where only the lines tell whether a word is a field, the fields alone are read first; the query then runs once, with its filter, as one step. When names or fields can't be read, nothing MUST run: the words stay, the page says that they couldn't be looked up, and Enter tries again. That a field doesn't exist MUST only be said when all fields are known. Whatever waits MUST end in a run, a message or the start.
 3. Texts, words and conditions are added to that query. The first *is* on a label MUST take the place of what was set for the person; nothing else does. An edit that takes the last label away puts it in when another filter is left.
 4. *Clear*, and an edit after which no filter is left, MUST lead to the start. A parser or a format is no filter, nor is what the query for everything leaves out, at this time or an earlier one. To take away only what the query for everything leaves out asks for more, and runs.
 5. A query without a label that has a value (`|= "x"`, `{}`) MUST stay as typed until the person edits it. An edit puts the query for everything in, and Undo has what was typed.
@@ -1111,3 +1111,4 @@ revived if a non-AGPL edition is planned (D3, R17).
 | 1.59-rc | 2027-01-02 | §4.9: what has an average |
 | 1.60-rc | 2027-01-02 | T09-030: without a query nothing is searched; *All logs* is a choice of its own, and Clear and the last filter lead back to the start |
 | 1.61-rc | 2027-01-02 | T09-030: opening asks nothing about logs; names and values of labels only when somebody needs them; a word that may be a field runs once |
+| 1.62-rc | 2027-01-02 | T09-030: a lookup that fails runs nothing and is said; whatever waits comes to an end |

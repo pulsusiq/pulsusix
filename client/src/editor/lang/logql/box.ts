@@ -29,6 +29,8 @@ export interface KnownFields {
   readonly complete: boolean;
   /** The query has no lines, so nobody can tell what is a field. */
   readonly noLines?: boolean;
+  /** They couldn't be read: of a name that isn't among them nobody knows what it is. */
+  readonly unread?: boolean;
 }
 
 export type BoxItem = Span &
@@ -353,6 +355,9 @@ export function readBox(text: string, known: KnownFields | null): BoxReading {
       (name.toLowerCase() === 'level' ||
         (own?.name === known.level.field && own.source === known.level.source));
     const f = isLevel ? levelField(known) : own;
+    if (f === null && known.unread === true) {
+      return w.rest === '' ? asText(null) : { ...at, as: 'no-fields', name };
+    }
     if (f === null) {
       const like = w.rest === '' ? [] : nearest(name);
       // `host:8080` is as likely a host as a slip.
@@ -549,7 +554,8 @@ export function boxNotice(item: BoxItem): string | null {
       if (because === null) return null;
       if (because === 'address') return tq('textAddress', { text });
       if (because === 'no-number') return tq('textNoNumber', { text, field });
-      if (item.near.length === 0) return tq('textNoField', { text, field });
+      if (item.near.length === 0)
+        return tq(item.complete ? 'textNoField' : 'textNoFieldInSample', { text, field });
       return tq(item.complete ? 'textNear' : 'textNearInSample', {
         text,
         field,

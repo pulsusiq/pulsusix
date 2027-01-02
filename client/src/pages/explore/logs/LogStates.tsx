@@ -192,6 +192,10 @@ export function Places(p: PlacesProps): JSX.Element {
             {tl('place.failed')}
             <Button
               onPress={() => {
+                // This button goes.
+                document
+                  .querySelector<HTMLElement>('[data-log-places] [aria-haspopup="listbox"]')
+                  ?.focus();
                 if (labels.failed) labels.retry();
                 else values.retry();
               }}

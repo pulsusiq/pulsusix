@@ -11,7 +11,7 @@ The page opens without reading anything, and changing the time range or refreshi
 
 - Press **All logs** for the newest lines of all logs in the time range, their volume and their fields.
 - **Choose a label**, such as the one for the service, and then one of its values. The first 120 are listed; the field beside it finds the others.
-- Write what to look for: a text in the row on top, words in the search box, or a query. A text needs no service; it is then looked for in all logs. For a word such as `status:500` the page first looks up whether there is such a field.
+- Write what to look for: a text in the row on top, words in the search box, or a query. A text needs no service; it is then looked for in all logs. For a word such as `status:500` the page first looks up whether there is such a field. If that can't be found out, nothing runs: the page says so, and **Enter** tries again.
 
 **Clear** brings you back here, and so does taking away the last filter. **Undo** and the browser's **Back** lead back from **All logs** too.
 

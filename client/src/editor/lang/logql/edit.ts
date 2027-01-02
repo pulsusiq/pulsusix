@@ -893,7 +893,7 @@ export function editQuery(
   const selected = selects(q.selector);
   const { everything, begins } = options;
   // The label that is set for the person is no filter of theirs; but to take away what it leaves out asks for more.
-  const mayEmpty = q.kind !== 'empty' && !list.some(asksMore);
+  const mayEmpty = q.kind !== 'empty' && !list.some((e) => asksMore(e) || e.do === 'negate');
   const isNothing = () => begins !== undefined && asksNothing(q, begins);
   const wasNothing = isNothing();
   const wasEverything = everything !== undefined && setIn(q, everything).length > 0;

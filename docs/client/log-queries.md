@@ -192,7 +192,7 @@ A parser stays as long as the group or the number may read what it finds, so `re
 | `14:05`, `10.0.0.1:80` | text: no field begins with a digit |
 | `localhost:8080`, `Error:`, `std::string` | text, unless there is such a field; `::` always |
 | `C:\\temp`, `C:/temp` | text, and says why |
-| `colour:red`, no such field | text, and says that there is no field `colour` |
+| `colour:red`, no such field | text, and says that there is no field `colour`; if the known fields may not be all, that none was found in the lines looked at |
 | `statuscode:ok`, no such field but `status` | nothing yet: "There is no field statuscode. Did you mean status?" If the known fields may not be all, it says "No field … was found in the lines looked at" |
 | `Status:500`, `http.route:/pay` | the field `status` or `http_route`, if only one fits |
 | two fields `status`, a label and one in the line | the one that more lines have |

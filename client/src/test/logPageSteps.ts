@@ -23,15 +23,29 @@ export async function open(
   places: readonly string[] = ['a', 'shop'],
 ) {
   const s = scriptedLogsPageApi();
-  s.api.logLabels = () => Promise.resolve({ values: ['app', 'pod', 'level'] } as never);
-  s.api.logLabelValues = (_t, name) =>
-    Promise.resolve({ values: name === 'app' ? places : [] } as never);
+  /** The names and the values of labels that were read. */
+  const lists: string[] = [];
+  s.api.logLabels = () => {
+    lists.push('names');
+    return Promise.resolve({ values: ['app', 'pod', 'level'] } as never);
+  };
+  s.api.logLabelValues = (_t, name) => {
+    lists.push(name);
+    return Promise.resolve({ values: name === 'app' ? places : [] } as never);
+  };
   const r = openLogs(logsUrl(q, '', 'demo', abs), { api: s.api });
   await ready();
-  const all = { ...s, ...r };
+  const all = { ...s, ...r, lists };
   if (q !== undefined && answered) await answer(all);
   return all;
 }
+
+/** Chooses a label whose values are the places to look in. */
+export const chooseLabel = async (name: string) => {
+  await press(/Label$/);
+  fireEvent.click(await screen.findByRole('option', { name }));
+  await flush();
+};
 
 /** Answers the newest read of each kind. */
 export async function answer(

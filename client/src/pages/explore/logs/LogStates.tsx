@@ -11,10 +11,12 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
+import type { PressEvent } from 'react-aria-components';
 import { useQuery } from '@tanstack/react-query';
+import type { KnownBegins } from '../../../editor/lang/logql/everything';
 import type { LogPlace } from '../../../api/logFields';
 import { useApi } from '../../../app/providers';
-import { filtersOf, inTheWay, placeLabel, type Filter } from '../../../explore/logs/choices';
+import { filtersOf, inTheWay, type Filter } from '../../../explore/logs/choices';
 import type { Begin } from '../../../explore/logs/useBegin';
 import { usePlaceCounts } from '../../../explore/logs/placeCounts';
 import { cssVar } from '../../../explore/query/cssVar';
@@ -31,10 +33,12 @@ import { tl } from '../../../i18n/messages.logPage';
 import { Button } from '../../../kit/Button';
 import { cx } from '../../../kit/cx';
 import { Icon } from '../../../kit/Icon';
+import { Section } from '../../../kit/Section';
 import { Select } from '../../../kit/Select';
 import { AnchoredTooltip } from '../../../kit/Tooltip';
 import { useTimeZone } from '../../../state/timeZone';
 import { motion } from '../../../styles/tokens';
+import { HUES } from '../browse/hues';
 import styles from './LogStates.module.css';
 
 /** Places listed at once; the field finds the others. */
@@ -46,115 +50,105 @@ const inWords = (label: string) => label.replace(/_name$/, '').replaceAll('_', '
 export interface PlacesProps {
   readonly ask: LogFieldsAsk;
   readonly labels: Names;
+  /** The names of the labels are needed now. */
+  readonly onNames: () => void;
+  /** Reads all logs, where nothing has been asked yet; null where that has been tried. */
+  readonly onAll: ((e: PressEvent) => void) | null;
   /** The query that reads too much; empty while there is none. */
   readonly q: string;
-  /** The query for everything, or why there is none. */
-  readonly begin: Begin;
+  /** Why there is no query for everything. */
+  readonly why: Begin['why'];
+  readonly onAgain: (e: PressEvent) => void;
   /** Takes these values of a label out of the query, which are too much together with the others; null: none are known. */
   readonly leaveOut: { readonly values: string; readonly onPress: () => void } | null;
   readonly onChoose: (label: string, value: string) => void;
   readonly longer: Longer | null;
 }
 
-/** Values of a label to look in: when there is no query for everything, and when a query covers too many streams, whatever the time. */
+/** Values of a label to look in: at the start, when there is no query for everything, and when a query covers too many streams, whatever the time. */
 export function Places(p: PlacesProps): JSX.Element {
-  const { ask, labels, q, begin } = p;
+  const { ask, labels, q, onAll } = p;
+  const isStart = onAll !== null;
   const [find, setFind] = useState('');
   const findId = useId();
   const [chosen, setChosen] = useState<string | null>(null);
-  const names = labels.values ?? [];
-  const best = useMemo(() => placeLabel(labels.values ?? [], q), [labels.values, q]);
-  const label = chosen !== null && names.includes(chosen) ? chosen : best;
+  const names = labels.values ?? (chosen === null ? [] : [chosen]);
+  // Nothing is read of a label that nobody chose.
+  const label = chosen;
   const values = useLogLabels(ask, label, '', label !== null);
   const typed = find.trim().toLowerCase();
   const found = (values.values ?? []).filter((v) => v !== '' && v.toLowerCase().includes(typed));
-  const word = inWords(label ?? 'service');
-  // Those of the query that was refused would be other numbers.
-  const counts = usePlaceCounts(ask, label, q === '' && (values.values ?? []).length > 0);
+  const word = inWords(label ?? '');
+  // Nothing is counted before something is asked for, and those of the query that was refused would be other numbers.
+  const counts = usePlaceCounts(
+    ask,
+    label,
+    !isStart && q === '' && (values.values ?? []).length > 0,
+  );
   const timeZone = useTimeZone();
   const hint = useHint();
   const failed = labels.failed || values.failed;
-  const loading = !failed && (labels.values === null || (label !== null && values.values === null));
+  const loading = !failed && label !== null && values.values === null;
   const refused = q !== '';
-  const none = !failed && !loading && (label === null || (!refused && begin.why === 'no_labels'));
-  const why = begin.why === 'refused' || begin.why === 'slow' ? begin.why : 'failed';
+  const none = labels.values?.length === 0 || (!isStart && !refused && p.why === 'no_labels');
+  const why = p.why === 'refused' || p.why === 'slow' ? p.why : 'failed';
+  const title = refused ? 'place.refused' : isStart ? 'start.title' : (`every.${why}` as const);
   return (
-    <section
-      className={cx(styles['places'])}
+    <Section
+      hue={HUES.label}
+      isPadded
+      title={none ? tl('place.empty') : tl(title)}
       data-log-places=""
-      data-refused={refused ? '' : undefined}
+      actions={
+        none || refused ? null : isStart ? (
+          <Button variant="primary" onPress={onAll}>
+            {tl('start.all')}
+          </Button>
+        ) : (
+          why !== 'refused' && (
+            <Button variant="primary" onPress={p.onAgain}>
+              {tl('every.again')}
+            </Button>
+          )
+        )
+      }
     >
-      <header className={cx(styles['head'])}>
-        {refused && <Icon name="info" className={cx(styles['warn'])} />}
-        <h2>{none ? tl('place.empty') : tl(refused ? 'place.refused' : `every.${why}`)}</h2>
-        <p>
-          {none
-            ? tl('place.empty.detail')
-            : refused
-              ? tl('place.refused.detail', { label: word })
-              : tl(why === 'refused' ? 'every.refused.detail' : 'every.failed.detail')}
+      <div className={cx(styles['places'])}>
+        <p className={cx(styles['about'])}>
+          {refused && <Icon name="info" className={cx(styles['warn'])} />}
+          <span>
+            {none
+              ? tl('place.empty.detail')
+              : refused
+                ? tl('place.refused.detail')
+                : isStart
+                  ? tl('start.detail')
+                  : tl(why === 'refused' ? 'every.refused.detail' : 'every.failed.detail')}
+          </span>
         </p>
-      </header>
-      {(p.leaveOut !== null || (!refused && !none && why !== 'refused')) && (
-        <div className={cx(styles['row'])}>
-          {p.leaveOut !== null && (
+        {p.leaveOut !== null && (
+          <div className={cx(styles['row'])}>
             <Button variant="primary" onPress={p.leaveOut.onPress}>
               {tl('every.leaveOut', { values: p.leaveOut.values })}
             </Button>
-          )}
-          {!refused && why !== 'refused' && (
-            <Button variant="primary" onPress={begin.retry}>
-              {tl('every.again')}
-            </Button>
-          )}
-        </div>
-      )}
-      {failed && (
-        <p role="alert" className={cx(styles['row'])}>
-          {tl('place.failed')}
-          <Button
-            onPress={() => {
-              if (labels.failed) labels.retry();
-              else values.retry();
-            }}
-          >
-            {tl('fields.retry')}
-          </Button>
-        </p>
-      )}
-      {none && p.longer !== null && (
-        <div className={cx(styles['row'])}>
-          <Button onPress={p.longer.onPress}>{p.longer.label}</Button>
-        </div>
-      )}
-      {loading && (
-        <>
-          <p role="status" className={cx(styles['srOnly'])}>
-            {tl('place.loading')}
-          </p>
-          <div aria-hidden="true" className={cx(styles['grid'])} data-skeleton="">
-            {Array.from({ length: 24 }, (_, k) => (
-              <i key={k} className={cx(styles['ghost'])} />
-            ))}
           </div>
-        </>
-      )}
-      {!failed && !loading && !none && label !== null && (
-        <>
+        )}
+        {!none && (
           <div className={cx(styles['over'])}>
-            {names.length > 1 && (
-              <Select
-                label={tl('place.label')}
-                hideLabel
-                value={label}
-                options={names.map((id) => ({ id, label: id }))}
-                onChange={(id) => {
-                  setChosen(id);
-                  setFind('');
-                }}
-              />
-            )}
-            {(values.values?.length ?? 0) > 12 && (
+            <Select
+              label={tl('place.label')}
+              hideLabel
+              value={label}
+              placeholder={tl('place.label.choose')}
+              options={names.map((id) => ({ id, label: id }))}
+              onOpen={p.onNames}
+              reading={labels.loading ? tl('place.label.reading') : null}
+              onChange={(id) => {
+                setChosen(id);
+                setFind('');
+              }}
+            />
+            {label !== null && (values.values?.length ?? 0) > 12 && (
               <label htmlFor={findId} className={cx(styles['find'])}>
                 <Icon name="filter" />
                 <span className={cx(styles['srOnly'])}>{tl('place.find', { label: word })}</span>
@@ -176,7 +170,7 @@ export function Places(p: PlacesProps): JSX.Element {
                 />
               </label>
             )}
-            {(counts.places !== null || counts.failed || counts.tooLong) && (
+            {label !== null && (counts.places !== null || counts.failed || counts.tooLong) && (
               <p className={cx(styles['quiet'], styles['key'])}>
                 {counts.oldAsOf !== null
                   ? tl('place.counts.old', {
@@ -192,36 +186,74 @@ export function Places(p: PlacesProps): JSX.Element {
               </p>
             )}
           </div>
-          {found.length === 0 ? (
-            <p className={cx(styles['quiet'])}>{tl('place.none', { label: word, q: find })}</p>
-          ) : (
-            <ul className={cx(styles['grid'])} aria-label={tl('place.list', { label: word })}>
-              {found.slice(0, MOST_PLACES).map((v) => (
-                <li key={v}>
-                  <button
-                    type="button"
-                    className={cx(styles['place'])}
-                    {...(counts.places === null
-                      ? {}
-                      : hint.on(sayCount(counts.places.get(v)).whole))}
-                    onClick={() => {
-                      p.onChoose(label, v);
-                    }}
-                  >
-                    <span className={cx(styles['name'])}>{v}</span>
-                    {counts.places !== null && <Count of={counts.places.get(v)} />}
-                  </button>
-                </li>
+        )}
+        {failed && (
+          <p role="alert" className={cx(styles['row'])}>
+            {tl('place.failed')}
+            <Button
+              onPress={() => {
+                // This button goes.
+                document
+                  .querySelector<HTMLElement>('[data-log-places] [aria-haspopup="listbox"]')
+                  ?.focus();
+                if (labels.failed) labels.retry();
+                else values.retry();
+              }}
+            >
+              {tl('fields.retry')}
+            </Button>
+          </p>
+        )}
+        {none && p.longer !== null && (
+          <div className={cx(styles['row'])}>
+            <Button onPress={p.longer.onPress}>{p.longer.label}</Button>
+          </div>
+        )}
+        {loading && (
+          <>
+            <p role="status" className={cx(styles['srOnly'])}>
+              {tl('place.loading')}
+            </p>
+            <div aria-hidden="true" className={cx(styles['grid'])} data-skeleton="">
+              {Array.from({ length: 24 }, (_, k) => (
+                <i key={k} className={cx(styles['ghost'])} />
               ))}
-            </ul>
-          )}
-          {found.length > MOST_PLACES && (
-            <p className={cx(styles['quiet'])}>{tl('place.more', { n: MOST_PLACES })}</p>
-          )}
-          {hint.shown}
-        </>
-      )}
-    </section>
+            </div>
+          </>
+        )}
+        {!failed && !loading && !none && label !== null && (
+          <>
+            {found.length === 0 ? (
+              <p className={cx(styles['quiet'])}>{tl('place.none', { label: word, q: find })}</p>
+            ) : (
+              <ul className={cx(styles['grid'])} aria-label={tl('place.list', { label: word })}>
+                {found.slice(0, MOST_PLACES).map((v) => (
+                  <li key={v}>
+                    <button
+                      type="button"
+                      className={cx(styles['place'])}
+                      {...(counts.places === null
+                        ? {}
+                        : hint.on(sayCount(counts.places.get(v)).whole))}
+                      onClick={() => {
+                        p.onChoose(label, v);
+                      }}
+                    >
+                      <span className={cx(styles['name'])}>{v}</span>
+                      {counts.places !== null && <Count of={counts.places.get(v)} />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {found.length > MOST_PLACES && (
+              <p className={cx(styles['quiet'])}>{tl('place.more', { n: MOST_PLACES })}</p>
+            )}
+            {hint.shown}
+          </>
+        )}
+      </div>
+    </Section>
   );
 }
 
@@ -332,15 +364,17 @@ const quoted = (words: string) => (words.includes('“') ? words : `“${words}�
 /** Nothing found: the filter that leaves no lines, with a button to take it away, or else a longer range. */
 export function NoLines({
   ask,
+  begins,
   onChange,
   longer,
 }: {
   readonly ask: LogFieldsAsk;
+  readonly begins: KnownBegins;
   readonly onChange: (text: string) => void;
   readonly longer: Longer | null;
 }): JSX.Element {
   const api = useApi();
-  const filters = useMemo(() => filtersOf(ask.q), [ask.q]);
+  const filters = useMemo(() => filtersOf(ask.q, begins), [ask.q, begins]);
   const cut = isCut(ask.window);
   const { data } = useQuery({
     queryKey: ['logFields', 'way', ask.tenant, ask.q, ask.range, ask.epoch, ask.filters],
@@ -374,7 +408,7 @@ export function NoLines({
       {...(primary ? { variant: 'primary' } : {})}
       className={cx(styles['long'])}
       onPress={() => {
-        onChange(f.without);
+        onChange(f.left);
       }}
     >
       <span>{tl('none.remove', { words: quoted(f.chip.words) })}</span>

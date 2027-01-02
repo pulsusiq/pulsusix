@@ -54,6 +54,13 @@ describe('unit:log-page choices', () => {
       ['app is x', '{pod="p"} | json'],
     ]);
     expect(all('{app="x"}')).toEqual([]);
+    const begins = { all: ['{app=~".+"}'], isNow: true };
+    expect(filtersOf('{app=~".+"} |= "a"', begins)).toMatchObject([
+      { without: '{app=~".+"}', left: '' },
+    ]);
+    expect(filtersOf('{app="x"} |= "a"', begins)).toMatchObject([
+      { without: '{app="x"}', left: '{app="x"}' },
+    ]);
     expect(all('sum(rate({app="x"}[5m]))')).toEqual([]);
   });
 

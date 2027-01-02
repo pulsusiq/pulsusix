@@ -17,6 +17,7 @@ import type { LogField, LogFieldsResult, LogFieldValue } from '../../../api/logF
 import { levelValues, type KnownFields } from '../../../editor/lang/logql/box';
 import { withoutField } from '../../../explore/logs/choices';
 import { useDraft, type Draft } from '../../../explore/query/draft';
+import { focusByPage } from '../../../explore/logs/pageFocus';
 import { shortCount, shownCount } from '../../../explore/logs/rail';
 import { fieldNamed, suggest, typedAt, type Suggestion } from '../../../explore/logs/suggest';
 import {
@@ -110,7 +111,7 @@ export function LogSearchBox({ ref, ...p }: LogSearchBoxProps): JSX.Element {
 
   useImperativeHandle(ref, () => ({
     focus: (add) => {
-      input.current?.focus();
+      focusByPage(input.current);
       if (add === undefined) return;
       const next = `${text.trimEnd()}${text.trim() === '' ? '' : ' '}${add}`;
       write(next, next.length);

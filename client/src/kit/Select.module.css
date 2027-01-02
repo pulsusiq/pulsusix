@@ -145,3 +145,10 @@
     color: HighlightText;
   }
 }
+
+/* In place of options that are still read. */
+.reading {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--text-muted);
+}

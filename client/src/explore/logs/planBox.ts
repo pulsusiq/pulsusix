@@ -30,6 +30,8 @@ export type BoxPlan =
       readonly notices: readonly Notice[];
       /** Some of the rest can be read once the fields are known. */
       readonly waits: boolean;
+      /** The fields couldn't be read, and a word may be one: all of it stays. */
+      readonly isUnread?: boolean;
     };
 
 /** Words that ask something of the person, or can't be used: they stay to be changed. */
@@ -48,6 +50,11 @@ const STAYS: ReadonlySet<BoxItem['as']> = new Set([
 export function planBox(text: string, known: KnownFields | null, labelsOnly = false): BoxPlan {
   const read = readBox(text, known);
   if (read.kind === 'query') return read;
+  const unread = known?.unread === true ? read.items.filter((i) => i.as === 'no-fields') : [];
+  if (unread.length > 0) {
+    const notices = unread.map((i) => ({ text: boxNotice(i) ?? '', near: [], name: null }));
+    return { kind: 'edits', edits: [], rest: text, notices, waits: false, isUnread: true };
+  }
   const waiting = (i: BoxItem): boolean =>
     i.as === 'no-fields' ||
     (labelsOnly &&

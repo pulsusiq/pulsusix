@@ -274,13 +274,23 @@ it('several queries of too many parts share the room: each has its highest and i
 });
 
 it('several queries of too many lines share the room too, and a line left out for it isn’t called gone', async () => {
-  const shown = serverOf(1200, (i) => i + 1);
-  const p = await open(url('stub_wide', '&q=stub_wide&shown=all&cmp=1d'), (a, r) =>
-    r.top?.keep === undefined
-      ? shown(a, r)
-      : // All of the lines of now were there.
-        shown(a, { ...r, top: { k: 500, by: 'mean' } }),
-  );
+  const many = serverOf(1200, (i) => i + 1);
+  // The stub has none of these series; all of them were there a day before too.
+  let now: RangeResult | null = null;
+  const p = await open(url('stub_wide', '&q=stub_wide&shown=all&cmp=1d'), (a, r) => {
+    const { keep } = r.top ?? {};
+    if (keep === undefined) {
+      const out = many(a, r);
+      if (!(out instanceof ApiError)) now = out;
+      return out;
+    }
+    const then = (now?.series ?? []).filter((x) => keep.includes(x.key));
+    const back = (now?.startMs ?? 0) - a.startMs;
+    return {
+      ...a,
+      series: then.map((x) => ({ ...x, timestamps: x.timestamps.map((t) => t - back) })),
+    };
+  });
   await menu('500 of 2,400');
   expect(await screen.findByRole('heading', { name: '500 of 2,400 series' })).toBeVisible();
   const names = bodyRows().map((r) => r.textContent);
@@ -289,10 +299,11 @@ it('several queries of too many lines share the room too, and a line left out fo
     expect(names.filter((x) => x.includes(`${letter} · `))).toHaveLength(250);
   expect(names.some((x) => x.includes('Other'))).toBe(false);
   await waitFor(() => {
-    expect(p.asked.filter((r) => r.top?.keep !== undefined)).toHaveLength(2);
+    // One read: both ask the same.
+    expect(p.asked.filter((r) => r.top?.keep !== undefined)).toHaveLength(1);
   });
-  await act(() => new Promise((done) => setTimeout(done, 200)));
-  expect(screen.queryByText(/gone now|had no data/)).toBeNull();
+  await act(() => new Promise((done) => setTimeout(done, 500)));
+  expect(screen.queryByText(/gone now|had no data|no data of/)).toBeNull();
   expect(screen.queryByText(/^Showing \d+ of/)).toBeNull();
 });
 

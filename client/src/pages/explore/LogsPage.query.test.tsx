@@ -6,6 +6,7 @@ import { ApiError } from '../../api/types';
 import { installResizeObserver } from '../../test/fakeResizeObserver';
 import { logFrame } from '../../test/logFrames';
 import {
+  chooseLabel,
   answer,
   box,
   chips,
@@ -720,7 +721,7 @@ describe('unit:log-page states', () => {
     type('slow status:502');
     await enter();
     await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'refused' }));
-    expect(await screen.findByRole('button', { name: 'shop' })).toBeInTheDocument();
+    await chooseLabel('app');
     expect(
       screen.getByText(
         'There is no query for the lines of everything. Choose a label and value below.',
@@ -750,6 +751,8 @@ describe('unit:log-page states', () => {
       await screen.findByRole('heading', { name: 'That is too much to read at once' }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Narrow the time range' })).toBeNull();
+    expect(s.lists).toEqual(['names']);
+    await chooseLabel('app');
     await press('shop');
     expect(queryOf(s)).toBe('{app="shop"} |= "x"');
   });

@@ -103,6 +103,8 @@ describe('unit:logs-page', () => {
     expect(
       await screen.findByRole('heading', { level: 2, name: 'Too much for the source' }),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Label$/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'service_name' }));
     expect(await screen.findByRole('button', { name: /^stub/ })).toBeInTheDocument();
     expect(run).toBeDisabled();
     await flush();

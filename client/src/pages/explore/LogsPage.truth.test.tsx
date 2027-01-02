@@ -9,6 +9,7 @@ import { formatMoment } from '../../i18n/format';
 import { createClock } from '../../state/clock';
 import { logFrame } from '../../test/logFrames';
 import {
+  chooseLabel,
   answer,
   box,
   chips,
@@ -198,7 +199,7 @@ describe('unit:log-page truth: Undo has its own steps', () => {
     const s = await open(undefined);
     await act(() => s.router.navigate('/t/demo/boards'));
     await act(() => s.router.navigate('/t/demo/query/logql'));
-    await screen.findByRole('button', { name: 'shop' });
+    await chooseLabel('app');
     await press('shop');
     type('one');
     await enter();
@@ -456,8 +457,7 @@ describe('unit:log-page truth: the places when there is no query for everything'
     const s = await open(undefined, false, abs, NAMES);
     await press('All logs');
     await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'refused' }));
-    expect(await screen.findByRole('button', { name: 'shop' })).toBeInTheDocument();
-    await flush();
+    await chooseLabel('app');
     return s;
   };
   const place = (name: RegExp) => screen.getByRole('button', { name });
@@ -535,6 +535,7 @@ describe('unit:log-page truth: the places when there is no query for everything'
       expect(s.begins).toHaveLength(1);
     });
     await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'refused' }));
+    await chooseLabel('app');
     await waitFor(() => {
       expect(s.places).toHaveLength(1);
     });
@@ -565,8 +566,7 @@ describe('unit:log-page truth: the places when there is no query for everything'
       expect(s.logs).toHaveLength(1);
     });
     await s.logs[0]?.reject(new ApiError('tooBroad', 'resolved 100001 streams'));
-    expect(await screen.findByRole('button', { name: 'shop' })).toBeInTheDocument();
-    await flush();
+    await chooseLabel('app');
     expect(s.places).toHaveLength(0);
     expect(screen.queryByText('Errors and lines in this time range')).toBeNull();
   });

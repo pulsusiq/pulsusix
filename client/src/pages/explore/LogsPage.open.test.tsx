@@ -7,6 +7,7 @@ import { installResizeObserver } from '../../test/fakeResizeObserver';
 import {
   answer,
   box,
+  chooseLabel,
   enter,
   lines,
   newText,
@@ -88,28 +89,108 @@ describe('unit:logs-open', () => {
     expect(head()).toBe('2 of 5');
   });
 
-  /** Nothing was asked for but names to choose from. */
-  const searched = (s: Opened) =>
-    [s.begins, s.logs, s.volume, s.fields, s.values, s.places].map((x) => x.length);
+  /** All that was asked about logs. */
+  const asked = (s: Opened) =>
+    [s.begins, s.logs, s.volume, s.fields, s.values, s.places, s.lists].map((x) => x.length);
+  const NOTHING = [0, 0, 0, 0, 0, 0, 0];
 
-  it('opens with names to choose from and searches nothing, whatever the time', async () => {
+  it('opens without any request about logs, and for another time, a refresh and Clear there is none', async () => {
     const s = await open(undefined);
     expect(isStart()).toBe(true);
-    expect(await screen.findByRole('button', { name: 'shop' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Choose a label Label' })).toBeEnabled();
+    expect(screen.queryByRole('list', { name: /^Values of/ })).toBeNull();
+    expect(screen.queryByRole('searchbox', { name: /^Find a/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Clear' })).toBeDisabled();
     await range(s, '2026-01-02T00:00:00.000Z');
     await press('Refresh now');
-    setDraft('|= "x"');
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Choose a label Label' }));
     await flush();
     expect(isStart()).toBe(true);
-    expect(searched(s)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(asked(s)).toEqual(NOTHING);
     expect(queryOf(s)).toBeNull();
+  });
+
+  it('Clear and Undo lead back without a request, though the page sets the focus', async () => {
+    const s = await open('{app="a"}');
+    const before = asked(s);
+    await press('Clear');
+    expect(isStart()).toBe(true);
+    await range(s, '2026-01-02T00:00:00.000Z');
+    await press('Refresh now');
+    expect(asked(s)).toEqual(before);
+  });
+
+  it('the names are read when the list of labels opens, the values of the one that is chosen', async () => {
+    const s = await open(undefined);
+    await press(/Label$/);
+    expect(s.lists).toEqual(['names']);
+    fireEvent.click(await screen.findByRole('option', { name: 'pod' }));
+    await flush();
+    expect(s.lists).toEqual(['names', 'pod']);
+    await chooseLabel('app');
+    expect(s.lists).toEqual(['names', 'pod', 'app']);
+    expect(screen.getByRole('button', { name: 'shop' })).toBeEnabled();
+    expect(asked(s).slice(0, 6)).toEqual(NOTHING.slice(1));
+    await press('shop');
+    await press('Clear');
+    expect(screen.getByRole('button', { name: 'Choose a label Label' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'shop' })).toBeNull();
+  });
+
+  it('the list says that it is read; when that fails another try opens it', async () => {
+    const s = await open(undefined);
+    let fail: () => void = () => undefined;
+    const real = s.api.logLabels;
+    s.api.logLabels = () =>
+      new Promise((_, reject) => {
+        fail = () => {
+          reject(new ApiError('unavailable', 'x'));
+        };
+      });
+    await press(/Label$/);
+    expect(screen.getByRole('listbox')).toHaveTextContent('Reading the labels…');
+    fail();
+    await flush();
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('The list could not be read.');
+    s.api.logLabels = real;
+    await press('Retry');
+    expect(await screen.findByRole('option', { name: 'app' })).toBeInTheDocument();
+  });
+
+  it.each(['the box', 'the text'])('the focus in %s reads the names, and once', async (what) => {
+    const s = await open(undefined);
+    act(() => {
+      newText().focus();
+    });
+    await flush();
+    expect(s.lists).toEqual([]);
+    const field = what === 'the box' ? box() : textbox();
+    act(() => {
+      field.focus();
+    });
+    await flush();
+    act(() => {
+      field.blur();
+      field.focus();
+    });
+    await flush();
+    expect(s.lists).toEqual(['names']);
+  });
+
+  it('a label that is written runs without anything else', async () => {
+    const s = await open(undefined);
+    type('app:shop');
+    await enter();
+    expect(queryOf(s)).toBe('{app="shop"}');
+    expect(s.begins).toHaveLength(0);
+    expect(s.fields).toHaveLength(0);
   });
 
   it('a value is chosen without the query for everything', async () => {
     const s = await open(undefined);
-    fireEvent.click(await screen.findByRole('button', { name: 'shop' }));
-    await flush();
+    await chooseLabel('app');
+    await press('shop');
     expect(queryOf(s)).toBe('{app="shop"}');
     expect(s.begins).toHaveLength(0);
     await press('Remove “app is shop”');
@@ -172,15 +253,70 @@ describe('unit:logs-open', () => {
     expect(s.logs).toHaveLength(0);
   });
 
-  it('a word that may be a field runs on everything too', async () => {
+  /** The fields that a word is looked up in, before anything runs. */
+  const lookedUp = async (s: Opened, query: string, fields = fieldsAnswer()) => {
+    await waitFor(() => {
+      expect(s.fields).toHaveLength(1);
+    });
+    expect(s.fields[0]?.req.query).toBe(query);
+    expect(queryOf(s)).toBeNull();
+    await s.fields[0]?.resolve(fields);
+    await flush();
+  };
+
+  it('a word that may be a field is looked up, and then runs once: one step', async () => {
     const s = await open(undefined);
     type('status:502');
     await enter();
     await s.begins[0]?.resolve(beginAnswer());
-    await answer(s);
+    await lookedUp(s, ALL);
+    expect(queryOf(s)).toBe(`${ALL} | json | status="502"`);
+    expect(box()).toHaveValue('');
     await waitFor(() => {
-      expect(queryOf(s)).toBe(`${ALL} | json | status="502"`);
+      expect(s.logs).toHaveLength(1);
     });
+    expect(s.logs[0]?.req.query).toBe(`${ALL} | json | status="502"`);
+    expect(s.volume).toHaveLength(1);
+    await undoKey();
+    expect(isStart()).toBe(true);
+  });
+
+  it('with a label beside it, it is looked up there, without the query for everything', async () => {
+    const s = await open(undefined);
+    type('app:shop status:502 slow');
+    await enter();
+    await lookedUp(s, '{app="shop"} |= "slow"');
+    expect(s.begins).toHaveLength(0);
+    expect(queryOf(s)).toBe('{app="shop"} |= "slow" | json | status="502"');
+  });
+
+  it('a word that is no field is said, and nothing runs', async () => {
+    const s = await open(undefined);
+    type('stats:502');
+    await enter();
+    await s.begins[0]?.resolve(beginAnswer());
+    await lookedUp(s, ALL);
+    expect(queryOf(s)).toBeNull();
+    expect(box()).toHaveValue('stats:502');
+    expect(screen.getByText(/There is no field stats/)).toBeInTheDocument();
+    expect(isStart()).toBe(true);
+    expect(s.logs).toHaveLength(0);
+  });
+
+  it('Clear and a change of the word end the looking up', async () => {
+    const s = await open(undefined);
+    for (const end of [() => press('Clear'), () => Promise.resolve(type('x'))]) {
+      type('status:502');
+      await enter();
+      await s.begins[0]?.resolve(beginAnswer());
+      expect(isStart()).toBe(false);
+      await end();
+      await flush();
+      expect(isStart()).toBe(true);
+    }
+    await s.fields[0]?.resolve(fieldsAnswer());
+    await flush();
+    expect(queryOf(s)).toBeNull();
   });
 
   it('without its last filter it is the start; with another one it stays', async () => {
@@ -256,11 +392,8 @@ describe('unit:logs-open', () => {
     expect(box()).toHaveValue('slow status:502');
     await s.begins[0]?.resolve(beginAnswer());
     await flush();
-    expect(queryOf(s)).toBe(`${ALL} |= "slow"`);
-    await answer(s);
-    await waitFor(() => {
-      expect(queryOf(s)).toBe(`${ALL} |= "slow" | json | status="502"`);
-    });
+    await lookedUp(s, `${ALL} |= "slow"`);
+    expect(queryOf(s)).toBe(`${ALL} |= "slow" | json | status="502"`);
     expect(box()).toHaveValue('');
   });
 
@@ -362,7 +495,9 @@ describe('unit:logs-open', () => {
     expect(
       screen.getByRole('heading', { name: 'The source didn’t answer in time' }),
     ).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: 'shop' })).toBeInTheDocument();
+    expect(s.lists).toEqual([]);
+    await chooseLabel('app');
+    expect(screen.getByRole('button', { name: 'shop' })).toBeInTheDocument();
     await press('Try again');
     expect(s.begins[1]?.req.retry).toBe(true);
     await s.begins[1]?.resolve(beginAnswer());
@@ -475,8 +610,8 @@ describe('unit:logs-open', () => {
     await s.begins[0]?.resolve(beginAnswer({ text: null, label: null, reason: 'slow' }));
     expect(screen.queryByText(/This goes on by itself/)).toBeNull();
     expect(screen.getByText(/^There is no query for the lines of everything/)).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'shop' }));
-    await flush();
+    await chooseLabel('app');
+    await press('shop');
     expect(queryOf(s)).toBe('{app="shop"} |= "timeout"');
   });
 

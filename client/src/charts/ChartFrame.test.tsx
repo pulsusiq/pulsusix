@@ -832,6 +832,20 @@ describe('component pre-size and pending (#90)', () => {
     expect(pendingEl()).not.toBeNull();
   });
 
+  it('a frame made anew while a picture lay there is Loading', () => {
+    const engine = fakeEngine();
+    const o = renderSwitchable(engine, { fill: true, pending: LOADING });
+    resize(640, 240);
+    draw(engine);
+    act(() => {
+      lastFrame(engine).emit('blank', { still: true });
+    });
+    expect(pendingEl()).toBeNull();
+    switchTo(o, STAT);
+    expect(engine.frames).toHaveLength(2);
+    expect(pendingEl()).not.toBeNull();
+  });
+
   it('a re-created fill frame is sized at once', () => {
     const engine = fakeEngine();
     const o = renderSwitchable(engine, { fill: true, pending: LOADING });

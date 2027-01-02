@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeEngine, type FakeEngine, type FakeFrame } from '../test/fakeEngine';
-import type { FrameData, FrameEvents, FrameInit, VisSpec } from './api';
+
+import type { FrameData, FrameEvents, FrameInit, VisKind, VisSpec } from './api';
 import { RoutingEngine, type WasmBackend } from './route';
 import type { EngineFrame } from './wasm/frame';
 
@@ -220,17 +221,23 @@ describe('RoutingEngine (D-ROUTE)', () => {
     expect(canvas.dataset['engine']).toBe('canvas2d');
   });
 
-  it('a late boot: a copy of the picture stays over the new canvas until the engine has drawn', async () => {
-    const copied = vi.fn();
-    const ctx = vi
-      .spyOn(HTMLCanvasElement.prototype, 'getContext')
-      .mockReturnValue({ drawImage: copied } as never);
-    for (const end of ['drawn', 'fails', 'disposed', 'kind'] as const) {
+  it.each([
+    ...(['drawn', 'fails', 'disposed', 'kind', 'refresh', 'refused'] as const),
+    // Other than what the picture is of.
+    ...(['size', 'theme', 'range', 'other kind'] as const),
+  ])(
+    'a late boot: a copy of the picture stays over the new canvas until the engine has drawn (%s)',
+    async (end) => {
+      const copied = vi.fn();
+      const ctx = vi
+        .spyOn(HTMLCanvasElement.prototype, 'getContext')
+        .mockReturnValue({ drawImage: copied } as never);
       const b = backend();
       const c2d = fakeEngine();
       let boot: (x: WasmBackend) => void = () => undefined;
       const e = new RoutingEngine(() => new Promise<WasmBackend>((r) => (boot = r)), c2d, {
         bootWaitMs: 0,
+        kinds: new Set<VisKind>(['line', 'bars']),
       });
       const host = document.createElement('div');
       const canvas = document.createElement('canvas');
@@ -241,9 +248,12 @@ describe('RoutingEngine (D-ROUTE)', () => {
       f.on('blank', blank);
       f.setSpec(LINE_A);
       f.setData(D);
+      f.setTimeWindow({ fromMs: 0, toMs: 1000 });
+      f.setTheme('dark');
       f.resize(300, 150, 1);
       await new Promise((r) => setTimeout(r, 5));
       expect(c2d.frames).toHaveLength(1);
+      c2d.frames[0]?.draw();
       copied.mockClear();
       boot(b);
       await flush();
@@ -270,10 +280,73 @@ describe('RoutingEngine (D-ROUTE)', () => {
           f.dispose();
           break;
         case 'kind':
-          f.setSpec(BARS);
+          f.setSpec({ kind: 'stat', title: '', unit: { kind: 'none' } });
           expect(blank).toHaveBeenLastCalledWith({ still: false });
+          break;
+        case 'refresh':
+          f.setSpec(LINE_B);
+          f.setData(D);
+          f.setTheme('dark');
+          f.resize(300, 150, 1);
+          f.setTimeWindow({ fromMs: 30, toMs: 1030 });
+          expect(still()).not.toBeNull();
+          inner?.draw();
+          break;
+        case 'refused': {
+          const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+          vi.spyOn(c2d, 'createFrame').mockImplementation(() => {
+            throw new Error('no 2D context');
+          });
+          b.fails[0]?.('surface');
+          warn.mockRestore();
+          break;
+        }
+        case 'size':
+          f.resize(310, 150, 1);
+          break;
+        case 'theme':
+          f.setTheme('light');
+          break;
+        case 'range':
+          f.setTimeWindow({ fromMs: 0, toMs: 2000 });
+          break;
+        case 'other kind':
+          f.setSpec(BARS);
       }
+      if (!['drawn', 'fails', 'disposed', 'refresh'].includes(end))
+        expect(blank, end).toHaveBeenLastCalledWith({ still: false });
       expect(still(), end).toBeNull();
+      ctx.mockRestore();
+    },
+  );
+
+  it('a late boot keeps no copy of a canvas that isn’t drawn: in a hidden tab, or just resized', async () => {
+    const ctx = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ drawImage: vi.fn() } as never);
+    for (const draws of [false, true]) {
+      const c2d = fakeEngine();
+      let boot: (x: WasmBackend) => void = () => undefined;
+      const e = new RoutingEngine(() => new Promise<WasmBackend>((r) => (boot = r)), c2d, {
+        bootWaitMs: 0,
+      });
+      const host = document.createElement('div');
+      const canvas = document.createElement('canvas');
+      host.append(canvas);
+      const f = e.createFrame(canvas, INIT);
+      const blank = vi.fn();
+      f.on('blank', blank);
+      f.setSpec(LINE_A);
+      f.resize(300, 150, 1);
+      await new Promise((r) => setTimeout(r, 5));
+      if (draws) {
+        c2d.frames[0]?.draw();
+        f.resize(310, 150, 1);
+      }
+      boot(backend());
+      await flush();
+      expect(blank.mock.calls).toEqual([[{ still: false }]]);
+      expect(host.querySelector('[data-still]')).toBeNull();
     }
     ctx.mockRestore();
   });

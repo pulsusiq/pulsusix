@@ -273,6 +273,9 @@ test.describe('e2e:panel-tooltip (engine)', () => {
         .toBeGreaterThan(1);
       const all = await rows(p.frame);
       p = await at(page, `&tooltip=single${tier}`, engine, 0.5, 'top');
+      // The first frame is there, however long it takes to draw: until then no row tells where the lines are.
+      await page.mouse.move(p.x, p.y);
+      await expect(p.frame.locator('[data-hover-time]')).toBeVisible({ timeout: 30_000 });
       // From the top down, the first line within reach is the highest.
       await expect(async () => {
         p = { ...p, y: p.y + 8 };
@@ -282,7 +285,7 @@ test.describe('e2e:panel-tooltip (engine)', () => {
       const [pod = '', value = ''] = all[0]?.split('=') ?? [];
       expect(pod).toMatch(/^pod-\d+$/);
       // The one has its labels, in rows of their own.
-      expect(await rows(p.frame)).toEqual([`=${value}`]);
+      await expect.poll(() => rows(p.frame), { timeout: 30_000 }).toEqual([`=${value}`]);
       await expect(p.frame.locator('[data-label-row="own"]')).toHaveText([`pod${pod}`]);
 
       // A right-axis series first (its own times): the same picture as Canvas 2D's.

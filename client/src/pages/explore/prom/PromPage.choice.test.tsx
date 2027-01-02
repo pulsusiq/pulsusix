@@ -259,6 +259,20 @@ it('bars of more than can be drawn have room for Other: the stack has its whole 
   expect(screen.getAllByText(/Other \(701\)/).length).toBeGreaterThan(0);
 });
 
+it('several queries of too many parts share the room: each has its highest and its own Other', async () => {
+  await open(
+    url('stub_wide', '&q=stub_wide&vis=bars&shown=all'),
+    serverOf(1200, (i) => i + 1),
+  );
+  await menu('498 of 2,400');
+  expect(await screen.findByRole('heading', { name: '498 of 2,400 series' })).toBeVisible();
+  const names = bodyRows().map((r) => r.textContent);
+  expect(names).toHaveLength(500);
+  for (const letter of ['A', 'B'])
+    expect(names.filter((x) => x.includes(`${letter} · Other (951)`))).toHaveLength(1);
+  expect(screen.queryByText(/^Showing \d+ of/)).toBeNull();
+});
+
 it('beside a range that the source worked out nothing is said of a top', async () => {
   await open(url('stub_wide', '&shown=range'), (a) => ({
     ...a,

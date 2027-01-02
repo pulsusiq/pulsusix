@@ -153,6 +153,7 @@ test.describe('e2e:prom-page-several (server)', () => {
       readonly from: number;
       readonly to: number;
       readonly step_ms: number;
+      readonly top?: { readonly k: number };
     }
     const reads: Read[] = [];
     page.on('request', (r) => {
@@ -162,7 +163,7 @@ test.describe('e2e:prom-page-several (server)', () => {
     await open(page, `/t/demo/query/promql?from=${FROM}&to=${TO}&refresh=off&q=pods_cpu&cmp=1d`);
     const DAY = 24 * 3_600_000;
     // Those of the time shown and of a day before. The store, which reads from the first refresh on, asks for a little more than
-    // the window; what it fetches ahead is beside it, and the first coarse pass has other steps.
+    // the window; the first coarse pass has other steps.
     const pair = () =>
       [0, DAY].map(
         (ago) =>
@@ -173,13 +174,22 @@ test.describe('e2e:prom-page-several (server)', () => {
               r.step_ms === reads[0]?.step_ms,
           ).length,
       );
-    await expect.poll(pair).toEqual([1, 1]);
+    await expect.poll(() => pair()[1]).toBe(1);
+    // After a quiet second the store reads the time shown in the background, in parts that are longer than this hour.
+    await expect.poll(() => pair()[0]).toBeGreaterThan(1);
     await page.waitForTimeout(800);
-    expect(pair()).toEqual([1, 1]);
+    const before = reads.length;
+    // In one request it was asked for once.
+    const k = reads[0]?.top?.k;
+    expect(reads.filter((r) => r.top?.k === k && r.to >= Date.parse(TO))).toHaveLength(1);
+    expect(pair()[1]).toBe(1);
     await page.getByRole('button', { name: 'Refresh now' }).click();
-    await expect.poll(pair).toEqual([2, 2]);
+    await expect.poll(() => pair()[1]).toBe(2);
     await page.waitForTimeout(800);
-    expect(pair()).toEqual([2, 2]);
+    expect(pair()[1]).toBe(2);
+    // No part of any time is read twice.
+    const parts = reads.slice(before).map((r) => [r.from, r.to, r.step_ms].join());
+    expect(new Set(parts).size).toBe(parts.length);
     expect(new Set(reads.map((r) => r.query)).size).toBe(1);
   });
 

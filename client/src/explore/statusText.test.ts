@@ -127,6 +127,11 @@ describe('statusText', () => {
     expect(seriesCount([cut(1412, true)])).toBe('2 of at least 1,412');
     expect(seriesCount([cut(0, true)])).toBe('2 of many');
     expect(seriesCount([cut(1412, false), cut(8, true)])).toBe('4 of at least 1,420');
+    // While one of two has its range and the other one doesn't, lines show too.
+    const top = { k: 500, by: 'mean', series: 3, partial: false, rest: 'range' } as const;
+    const range = { ...cut(3, false), planned: { ...cut(3, false).planned, top } };
+    expect(seriesCount([cut(412, false), range])).toBe('2 of 415');
+    expect(seriesCount([range, range])).toBe('6');
   });
 
   it('refusal texts', () => {

@@ -42,15 +42,7 @@ import { fillRange, type StepSource } from './rangeFill';
 import { createScheduler, type RangeClass, type Scheduler } from './rangeScheduler';
 import { StalledRequest, withTimeout } from './requestTimeout';
 import { whenFree } from './whenFree';
-import {
-  join,
-  mergeCompleteness,
-  slice,
-  spanBytes,
-  stitch,
-  type Part,
-  type Piece,
-} from './rangeStitch';
+import { mergeCompleteness, slice, spanBytes, stitch, type Part } from './rangeStitch';
 import type { Grid } from './step';
 
 export type { RangeClass, Part };
@@ -98,15 +90,8 @@ export interface RangeView {
   readonly layer?: () => boolean;
   /** No part of the range is held with more series than these (T07-043): the server says so, and sends no more. Absent: any. */
   readonly most?: TopRequest;
-  /** Its whole answer, which came in one request (T07-043): the store is filled with it, and reads only what it lacks. */
-  readonly answered?: Answered;
-}
-
-/** A whole answer on a view's grid, and the refresh and the moment that it is of. */
-export interface Answered {
-  readonly result: RangeResult;
-  readonly epoch: number;
-  readonly anchorMs: number;
+  /** Its answer shows and came in one request (T07-043), so nothing of it is held: it is read as the flanks are, before them. */
+  readonly answered?: boolean;
 }
 
 export interface Assembled {
@@ -381,43 +366,6 @@ interface PendingFine {
   readonly vk: string;
   readonly timer: unknown;
   readonly cancel: () => void;
-}
-
-/**
- * The answer over `all` of which `have` is a part: only what lies before and after it is asked for, and nothing of what is still to
- * come. One that was cut is given as it is: it can't be joined.
- */
-async function around(
-  have: RangeResult,
-  all: TimeWindow,
-  nowMs: number,
-  ask: (w: TimeWindow) => Promise<RangeResult>,
-): Promise<RangeResult> {
-  const { stepMs } = have;
-  const inside = {
-    fromMs: Math.max(have.startMs, all.fromMs),
-    toMs: Math.min(have.endMs, all.toMs),
-  };
-  const before = { fromMs: all.fromMs, toMs: inside.fromMs - stepMs };
-  const after = { fromMs: inside.toMs + stepMs, toMs: all.toMs };
-  const pieces: Piece[] = [{ ...inside, result: have }];
-  let scope: RangeResult['scope'] = null;
-  for (const w of [before, after]) {
-    if (w.toMs < w.fromMs || w.fromMs > nowMs) continue;
-    const result = await ask(w);
-    // Not on the grid that was asked for, or not whole: `write` refuses it.
-    if (
-      result.planned.top !== undefined ||
-      result.stepMs !== stepMs ||
-      result.startMs !== w.fromMs ||
-      result.endMs !== w.toMs
-    )
-      return result;
-    scope = result.scope ?? scope;
-    if (w === before) pieces.unshift({ ...w, result });
-    else pieces.push({ ...w, result });
-  }
-  return { ...join(pieces, all, stepMs), scope };
 }
 
 const abortError = (): DOMException => new DOMException('cancelled', 'AbortError');
@@ -927,21 +875,10 @@ export function createRangeStore(d: StoreDeps): RangeStore {
     return false;
   };
 
-  /** The whole answer that `v` came with, while it is as fresh as the view; else null. */
-  const answerOf = (
-    v: Pick<RangeView, 'epoch' | 'anchorMs' | 'answered'>,
-    id: RangeIdentity,
-  ): RangeResult | null => {
-    const a = v.answered;
-    if (a === undefined || a.epoch !== v.epoch || a.anchorMs !== v.anchorMs) return null;
-    if (a.result.stepMs !== id.stepMs || a.result.startMs % id.stepMs !== 0) return null;
-    return (a.result.scope?.epoch ?? id.scope) === id.scope ? a.result : null;
-  };
-
   const submit = (
     i: Ident,
     r: Window,
-    v: Pick<RangeView, 'epoch' | 'anchorMs' | 'widthPx' | 'most' | 'answered'>,
+    v: Pick<RangeView, 'epoch' | 'anchorMs' | 'widthPx' | 'most'>,
     cls: RangeClass,
     purpose: Purpose,
   ): JobState => {
@@ -998,62 +935,50 @@ export function createRangeStore(d: StoreDeps): RangeStore {
         const g = ++gen;
         let res: RangeResult;
         let refusal: unknown = null;
-        const sent: TimeWindow[] = [];
         try {
           // Bounded: a stalled job settles as a `timeout` error, so it never covers its
           // buckets for good.
           // A refused one (429) keeps its slot and is sent again while it is on screen (#812): for
           // the buckets a view needs of it, not for the others its fixed length adds (#811). A
           // coarse pass is not on screen: the fine one is sent.
-          const ask = ({ fromMs, toMs }: TimeWindow): Promise<RangeResult> =>
-            whenFree(
-              signal,
-              () => !j.cancelled && onScreen(j),
-              () =>
-                withTimeout(signal, (s) => {
-                  sent.push({ fromMs, toMs });
-                  return d.api.queryRange(
-                    id.tenant,
-                    {
-                      query: id.text,
-                      fromMs,
-                      toMs,
-                      widthPx: Math.min(10_000, Math.max(1, Math.round(v.widthPx))),
-                      vars: Object.fromEntries(JSON.parse(id.vars) as [string, string][]),
-                      ...filtersMember(id),
-                      rate: id.rate,
-                      stepMs: id.stepMs,
-                      ...(id.scrapeMs === undefined ? {} : { scrapeMs: id.scrapeMs }),
-                      ...(id.rangeMs === null ? {} : { rangeMs: id.rangeMs }),
-                      ...(v.most === undefined ? {} : { top: v.most }),
-                      priority,
-                      onHeaders: () => {
-                        if (!signal.aborted) j.answering = true;
-                      },
+          res = await whenFree(
+            signal,
+            () => !j.cancelled && onScreen(j),
+            () =>
+              withTimeout(signal, (s) =>
+                d.api.queryRange(
+                  id.tenant,
+                  {
+                    query: id.text,
+                    fromMs: bucketStartMs(r.k0, id.stepMs),
+                    toMs: bucketLastMs(r.k1 - 1, id.stepMs) + lengths.pad(id.stepMs) * id.stepMs,
+                    widthPx: Math.min(10_000, Math.max(1, Math.round(v.widthPx))),
+                    vars: Object.fromEntries(JSON.parse(id.vars) as [string, string][]),
+                    ...filtersMember(id),
+                    rate: id.rate,
+                    stepMs: id.stepMs,
+                    ...(id.scrapeMs === undefined ? {} : { scrapeMs: id.scrapeMs }),
+                    ...(id.rangeMs === null ? {} : { rangeMs: id.rangeMs }),
+                    ...(v.most === undefined ? {} : { top: v.most }),
+                    priority,
+                    onHeaders: () => {
+                      if (!signal.aborted) j.answering = true;
                     },
-                    s,
-                  );
-                }),
-              {
-                random,
-                timers,
-                onRefused: (e) => {
-                  refusal = e;
-                  // The refusal's headers are not the start of an answer (#562).
-                  j.answering = false;
-                  if (e.scope !== null) observeScope(id.tenant, e.scope, now());
-                },
+                  },
+                  s,
+                ),
+              ),
+            {
+              random,
+              timers,
+              onRefused: (e) => {
+                refusal = e;
+                // The refusal's headers are not the start of an answer (#562).
+                j.answering = false;
+                if (e.scope !== null) observeScope(id.tenant, e.scope, now());
               },
-            );
-          const all = {
-            fromMs: bucketStartMs(r.k0, id.stepMs),
-            toMs: bucketLastMs(r.k1 - 1, id.stepMs) + lengths.pad(id.stepMs) * id.stepMs,
-          };
-          const have = answerOf(v, id);
-          res =
-            have === null || have.endMs < all.fromMs || have.startMs > all.toMs
-              ? await ask(all)
-              : await around(have, all, v.anchorMs, ask);
+            },
+          );
         } catch (e) {
           // Cancelled: settled already. Preempted: the scheduler runs it again.
           if (j.cancelled || signal.aborted) return;
@@ -1077,7 +1002,7 @@ export function createRangeStore(d: StoreDeps): RangeStore {
         jobs.delete(key);
         if (res.scope !== undefined && res.scope !== null) {
           observeScope(id.tenant, res.scope, now());
-        } else if (sent.length > 0) confirm(id.tenant, id.scope, now());
+        } else confirm(id.tenant, id.scope, now());
         if (idents.get(i.idKey) !== i || (res.scope != null && res.scope.epoch !== id.scope)) {
           // Another scope's data is never stored (§4.5).
           j.settle({ kind: 'discarded' });
@@ -1098,22 +1023,21 @@ export function createRangeStore(d: StoreDeps): RangeStore {
   };
 
   /**
-   * The flanks of a line view whose visible run is fresh (an `answered` view's is filled first), then, once armed, its ladder (Part B,
+   * The flanks of a line view whose visible run is fresh (an `answered` view's is read first), then, once armed, its ladder (Part B,
    * #562). A relative refresh does not refetch them: their buckets are kept while
    * `prefetchFresh`, and a job in flight at an anchor up to `PREFETCH_MAX_AGE_MS` older covers its
    * buckets (`prefetchCovering`).
    */
   advance = (v: RangeView): void => {
     if (!v.line || !leaseValid(v.id.tenant) || v.id.scope !== scopeOf(v.id.tenant)) return;
-    const isAnswered = answerOf(v, v.id) !== null;
-    const i = isAnswered ? identOf(v.id, v.idKey) : idents.get(v.idKey);
+    const i = v.answered === true ? identOf(v.id, v.idKey) : idents.get(v.idKey);
     if (i === undefined || isBypassed(i, v) || i.flanksStopped) return;
     const missing = bucketsOf(v.visible).filter((k) => {
       const s = i.buckets.get(k);
       return s === undefined || !fresh(k, s, v);
     });
     if (missing.length > 0) {
-      if (!isAnswered || now() < i.heavyUntil) return;
+      if (v.answered !== true || now() < i.heavyUntil) return;
       const need = missing.filter((k) => prefetchCovering(i, k, v) === null);
       for (const r of requestsFor(need, v.id.stepMs)) submit(i, r, v, 'prefetch', 'flank');
       return;

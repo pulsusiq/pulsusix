@@ -567,8 +567,19 @@ it.each([
 });
 
 describe('explore: what is read behind a whole answer (T07-043)', () => {
-  it('the store gets the answer itself', async () => {
+  it.each([
+    ['a quick one is, in parts', 100, true],
+    ['one that took the source long isn’t asked for once more', 5000, false],
+  ])('%s', async (_, tookMs, want) => {
+    let at = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => at);
     const stub = new StubApi();
+    const real = stub.queryRange.bind(stub);
+    vi.spyOn(stub, 'queryRange').mockImplementation(async (...a) => {
+      const answer = await real(...a);
+      at += tookMs;
+      return answer;
+    });
     const store = createRangeStore({ api: stub, scheduler: createScheduler(), now: () => 0 });
     const retain = vi.spyOn(store, 'retain');
     let shown: unknown = null;
@@ -602,8 +613,7 @@ describe('explore: what is read behind a whole answer (T07-043)', () => {
     await waitFor(() => {
       expect(retain).toHaveBeenCalled();
     });
-    const { answered } = retain.mock.calls.at(-1)?.[1] ?? {};
-    expect(answered?.result.series).toHaveLength(3);
-    expect(answered?.result).toMatchObject({ startMs: W.fromMs, endMs: W.toMs, stepMs: 15_000 });
+    expect(retain.mock.calls.at(-1)?.[1].answered === true).toBe(want);
+    vi.restoreAllMocks();
   });
 });

@@ -74,7 +74,9 @@ export function seriesCounts(all: readonly RunOutcome[]): {
 export function seriesCount(all: readonly RunOutcome[]): string {
   const { n: of, drawn: shown, atLeast: isPartial, isCut } = seriesCounts(all);
   const n = COUNT.format(shown);
-  if (all.some((o) => o.planned.top?.rest === 'range'))
+  const cuts = all.flatMap((o) => o.planned.top ?? []);
+  // While only some of several queries have theirs yet, there are lines too, of which it is said how many show.
+  if (cuts.length > 0 && cuts.every((top) => top.rest === 'range'))
     return isPartial ? t('explore.status.atLeast', { n: COUNT.format(of) }) : COUNT.format(of);
   return isCut
     ? t('explore.status.of', {

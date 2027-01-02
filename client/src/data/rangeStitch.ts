@@ -53,40 +53,19 @@ export function keysOf(results: readonly RangeResult[]): string[] {
   return out;
 }
 
-/** A part of a span by its times, on the span's grid, both ends included. */
-export interface Piece {
-  readonly fromMs: number;
-  readonly toMs: number;
-  readonly result: RangeResult;
-}
-
-/** `join` over buckets `k0 ≤ k < k1`. */
+/**
+ * One span over buckets `k0 ≤ k < k1` at `stepMs` from parts in ascending time: one shared
+ * `timestamps` over the span's grid; per key `values` NaN-filled and `absent` 1-filled, each
+ * part's run copied at its offset. A copy (by value).
+ */
 export function stitch(
   parts: readonly Part[],
   k0: number,
   k1: number,
   stepMs: number,
 ): RangeResult {
-  return join(
-    parts.map(({ k0: a, k1: b, result }) => ({
-      fromMs: bucketStartMs(a, stepMs),
-      toMs: bucketLastMs(b - 1, stepMs),
-      result,
-    })),
-    { fromMs: bucketStartMs(k0, stepMs), toMs: bucketLastMs(k1 - 1, stepMs) },
-    stepMs,
-  );
-}
-
-/**
- * One span over `of` at `stepMs` from pieces in ascending time: one shared `timestamps` over the span's grid; per key `values`
- * NaN-filled and `absent` 1-filled, each piece copied at its offset. A copy (by value).
- */
-export function join(
-  parts: readonly Piece[],
-  { fromMs: startMs, toMs: endMs }: { readonly fromMs: number; readonly toMs: number },
-  stepMs: number,
-): RangeResult {
+  const startMs = bucketStartMs(k0, stepMs);
+  const endMs = bucketLastMs(k1 - 1, stepMs);
   const n = Math.round((endMs - startMs) / stepMs) + 1;
   const ts = new Float64Array(n);
   for (let i = 0; i < n; i++) ts[i] = startMs + i * stepMs;
@@ -100,7 +79,8 @@ export function join(
     absent.set(k, new Uint8Array(n).fill(1));
   }
   for (const p of parts) {
-    const { fromMs: from, toMs: to } = p;
+    const from = bucketStartMs(p.k0, stepMs);
+    const to = bucketLastMs(p.k1 - 1, stepMs);
     const src = Math.round((from - p.result.startMs) / stepMs);
     const dst = Math.round((from - startMs) / stepMs);
     const len = Math.round((to - from) / stepMs) + 1;

@@ -1316,7 +1316,7 @@ nobody asked for. All series MUST NOT be sent to the browser for this. An answer
 
 Where the source doesn't give all series, the highest MUST NOT be taken from those it gives. It is asked to choose them itself, over the range before one moment, `(X) and topk(k, avg_over_time(((X) <= +Inf)[range:step] @ moment))`, with time of its own; the answer says that there are at least so many, and which moment it was.
 A client MUST ask for the same moment again until its range has moved on by a good part, so that no line comes or goes meanwhile, and a source that is known not to give all series MUST NOT be asked for them at each refresh. That is for as long as the same range moves on; asked by hand, or for another time, it is asked anew. Where it refuses that choice, those of each moment are given and called so: all of them, or those that were chosen the most often, and then of how many. They MUST NOT be cut by an average over the range, and neither a top of the text that is chosen at each moment.
-A moment without a number doesn't count in the average, and a bottom of the text is cut at its own end. An answer that was given whole MUST go on in parts like any other (§4.2), however long its range (the store holds the answer itself; only what it lacks of its first and last part, and what lies beside it, is read, in the background), and so MUST a range that the source refuses as too much at once; no part of more than 1,000 series goes to the browser.
+A moment without a number doesn't count in the average, and a bottom of the text is cut at its own end. An answer that was given whole MUST go on in parts like any other (§4.2), however long its range (its own parts are read in the background, before those beside it, unless the whole took more than 3 s: the answer itself has another length than they have, so it MUST NOT be joined with them, ADR-0087), and so MUST a range that the source refuses as too much at once; no part of more than 1,000 series goes to the browser.
 
 A histogram sent as its rate, and a heatmap, also one that is drawn by itself, MUST NOT be cut: some of its buckets are no picture of it. Its bounds are those of any range read (§4.2, the limits of the answer).
 
@@ -1339,7 +1339,7 @@ An alert MUST NOT take any of it.
 What is chosen and what an answer was read for are two things. An answer MUST say for which choice it was read, and whatever the page says or
 hands on of its series (the button over the chart, the table, a limit's first value, a panel) MUST be of the answer that shows; only the
 menu has the choice. While they differ the page MUST say so as for another query, with a way to stop, and the menu MUST stay, also without an
-answer. The time of a whole answer MUST NOT be asked for again behind it.
+answer.
 
 Tests: `unit:top-rest`, `itest:top-rest`, `unit:cut`, `unit:made-up`, `unit:panel-shown`, `unit:prom-shown`, `unit:prom-choice`.
 
@@ -1675,4 +1675,4 @@ R13/R14 paths are flag-gated per cluster as PulsusDB ships them.
 | 1.54-rc | 2027-01-02 | T07-043: the lines of another time beside a whole answer |
 | 1.55-rc | 2027-01-02 | T07-043: behind a whole answer of one request its own parts are read in the background, then those beside it |
 | 1.56-rc | 2027-01-02 | New T07-044: what a cut leaves out as a sum, and the range of all series; Satisfies row VIZ-153 |
-| 1.57-rc | 2027-01-02 | T07-044: an answer knows for which choice it was read; no sum of a choice at each moment; T07-043: a whole answer fills the store, and isn't read again behind it |
+| 1.57-rc | 2027-01-02 | T07-044: an answer knows for which choice it was read; no sum of a choice at each moment; T07-043: nothing is read behind a slow answer, and none is joined with the store's parts |

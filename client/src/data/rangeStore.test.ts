@@ -1025,30 +1025,46 @@ describe('rangeStore ranks and ladder (#304 Part B §4.1)', () => {
     expect(ladderCalls(api.calls)).toHaveLength(0);
   });
 
-  it('R2 a whole answer up to now needs nothing of what is still to come, and one of another refresh fills nothing', async () => {
-    const anchorMs = 100 * B + 6 * H;
-    const { api, t, store } = setupB('gated', undefined, ONE_BUCKET, () => anchorMs);
-    store.observeScope('demo', A1, anchorMs);
-    answerAll(api);
-    const v = view({ ...SIX, anchorMs });
-    const made = gridResult(v.grid, 'up', { series: [fn({ a: '1' }, () => 1)], scope: A1 });
+  it('R2 every answer that a chart is joined of was asked for at one length, also behind a whole answer, after a pan and a refresh', async () => {
+    const t0 = 100 * B + 6 * H;
+    let now = t0;
+    const { api, t, store } = setupB('gated', undefined, SIX_RUNS, () => now);
+    store.observeScope('demo', A1, now);
+    // A source that picks its rollup level by the length of a request (ADR-0087): each value is that length.
+    api.auto = ({ req }) => {
+      const steps = (req.toMs - req.fromMs) / (req.stepMs ?? STEP);
+      return { series: [fn({ a: '1' }, () => steps)], scope: A1 };
+    };
+    const levels = (v: RangeView) => new Set(store.peek(v)?.visible.series[0]?.values);
+    const quiet = async () => {
+      store.setForeground(false);
+      t.advance(CONTEXT_QUIET_MS);
+      await drain(12);
+    };
+    const six = { ...SIX, anchorMs: now };
+    const first = view(six);
     store.setForeground(true);
-    store.retain('o', { ...v, answered: { result: made, epoch: v.epoch + 1, anchorMs } });
-    store.setForeground(false);
-    t.advance(CONTEXT_QUIET_MS);
+    store.retain('o', { ...first, answered: true });
+    await quiet();
+    expect(levels(first).size).toBe(1);
+    const pan = view({ ...six, fromMs: SIX.fromMs - 3 * H, toMs: SIX.toMs - 3 * H });
+    await store.load('o', pan);
+    expect(levels(pan).size).toBe(1);
+    now += 600_000;
+    const later = view({
+      ...six,
+      fromMs: SIX.fromMs + 600_000,
+      toMs: now,
+      anchorMs: now,
+      epoch: 1,
+    });
+    await store.load('o', later);
     await drain(12);
-    expect(api.calls).toHaveLength(0);
-    store.setForeground(true);
-    store.retain('o', { ...v, answered: { result: made, epoch: v.epoch, anchorMs } });
-    store.setForeground(false);
-    t.advance(CONTEXT_QUIET_MS);
-    await drain(12);
-    expect(store.fresh(v)).toBe(true);
-    expect(api.calls.length).toBeGreaterThan(0);
-    expect(api.calls.every((c) => c.req.toMs < v.grid.startMs)).toBe(true);
+    expect(levels(later).size).toBe(1);
+    expect([...levels(later)]).toEqual([...levels(pan)]);
   });
 
-  it('R2 a whole answer of one request fills the store: only what lies beside it is read, in the background', async () => {
+  it('R2 behind a whole answer of one request the visible part is read in the background, then the flanks', async () => {
     const { api, t, store } = setupB('gated', undefined, SIX_RUNS);
     answerAll(api);
     store.setForeground(true);
@@ -1060,9 +1076,7 @@ describe('rangeStore ranks and ladder (#304 Part B §4.1)', () => {
     // Nothing is held, and nobody says that it shows.
     expect(api.calls).toHaveLength(0);
     store.setForeground(true);
-    const made = gridResult(v.grid, 'up', { series: [fn({ a: '1' }, (t) => t / STEP)], scope: A1 });
-    const answered = { result: made, epoch: v.epoch, anchorMs: v.anchorMs };
-    store.retain('o', { ...v, answered });
+    store.retain('o', { ...v, answered: true });
     await drain(12);
     expect(api.calls).toHaveLength(0);
     store.setForeground(false);
@@ -1071,16 +1085,11 @@ describe('rangeStore ranks and ladder (#304 Part B §4.1)', () => {
     expect(store.fresh(v)).toBe(true);
     expect(new Set(api.calls.map((c) => c.req.priority))).toEqual(new Set(['low']));
     expect(new Set(api.calls.map((c) => c.req.stepMs))).toEqual(new Set([STEP]));
-    for (const c of api.calls)
-      expect(c.req.toMs < v.grid.startMs || c.req.fromMs > v.grid.endMs).toBe(true);
-    // What it holds is the answer itself, and what was read joins it without a gap.
-    const held = store.peek(v);
-    expect([...(held?.visible.series[0]?.values ?? [])]).toEqual([
-      ...(made.series[0]?.values ?? []),
-    ]);
-    const times = held?.held.series[0]?.timestamps ?? new Float64Array();
-    expect(times.length).toBeGreaterThan(made.series[0]?.values.length ?? 0);
-    expect(held?.held.absent?.[0] ?? null).toBeNull();
+    const isBeside = api.calls.map(
+      (c) => c.req.toMs < v.grid.startMs || c.req.fromMs > v.grid.endMs,
+    );
+    expect(isBeside[0]).toBe(false);
+    expect(isBeside.at(-1)).toBe(true);
     // Each part once.
     expect(new Set(api.calls.map((c) => c.req.fromMs)).size).toBe(api.calls.length);
   });

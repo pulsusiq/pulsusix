@@ -13,6 +13,7 @@ import {
   manyInError,
   manyOf,
   restApart,
+  roomsOf,
   withOther,
   withRoom,
   type Cut,
@@ -232,6 +233,16 @@ describe('unit:cut', () => {
     expect(withRoom(few)).toBe(few);
     const whole = answer('w', many.slice(0, 500));
     expect(withRoom(whole)).toBe(whole);
+  });
+
+  it('shares the room among several: little is given whole, the rest alike', () => {
+    expect(roomsOf([1200, 1200])).toEqual([250, 250]);
+    expect(roomsOf([501, 3, 501])).toEqual([248, 3, 249]);
+    expect(roomsOf([10, 0, 20])).toEqual([10, 0, 20]);
+    expect(roomsOf(Array.from({ length: 6 }, () => 101)).reduce((a, b) => a + b, 0)).toBe(500);
+    const some = withRoom(answer('w', five), 3);
+    expect(shown(some)).toEqual(['d', 'e']);
+    expect([...(some.other?.values ?? [])]).toEqual([6, 6]);
   });
 
   it('tells a server’s sum from the series', () => {

@@ -25,11 +25,11 @@ import type { PanelUnits } from '../../vis/units';
 import { shownNumber } from '../../charts/ShownMenu';
 import { isMadeUp, isSide, SIDES, sideKey } from '../../vis/madeUp';
 import { tp } from '../../boards/t';
-import { withOther } from '../cut';
+import { partsOf, roomsOf, withOther, withRoom } from '../cut';
 import { seriesCounts } from '../statusText';
 import { STRING_PLAN, type ExploreRun, type RunOutcome } from '../useExploreRun';
 import { reading } from './asked';
-import { drawnNow, queriesNow, type DrawnNow } from './nowDrawn';
+import { drawnNow, queriesNow, type DrawnNow, type QueryNow } from './nowDrawn';
 import {
   coverageOf,
   highestLast,
@@ -96,12 +96,21 @@ const isSum = (key: string): boolean => isMadeUp(key) && !isSide(key);
 const NO_UNIT: Unit = { kind: 'none' };
 const axisUnit = (spec: VisSpec, all: Unit): Unit => (spec.kind === 'line' ? spec.unit : all);
 
+/** Several queries in one stack share what a chart can draw, so that it has of each its highest and what its others add up to. */
+function inBars(now: readonly QueryNow[]): readonly QueryNow[] {
+  const rooms = roomsOf(now.map((q) => (q.shown === null ? 0 : partsOf(q.shown))));
+  return now.map((q, i) =>
+    q.shown === null ? q : { ...q, shown: withRoom(q.shown, rooms[i] ?? 0) },
+  );
+}
+
 export function useDrawing(p: DrawingInput): Drawing {
   const { tenant, queries, each, runs, main, saidUnit, isolatedKey, cmp, line } = p;
-  const mine = useMemo(
-    () => queriesNow(queries, each, runs, saidUnit),
-    [queries, each, runs, saidUnit],
-  );
+  const isBars = p.vis === 'bars';
+  const mine = useMemo(() => {
+    const now = queriesNow(queries, each, runs, saidUnit);
+    return isBars ? inBars(now) : now;
+  }, [queries, each, runs, saidUnit, isBars]);
   // A line has its colour for as long as the queries stay, whatever comes and goes beside it.
   const question = useMemo(
     () => JSON.stringify(queries.map((q) => [q.letter, q.text, q.raw])),

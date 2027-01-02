@@ -152,7 +152,7 @@ export function cutHeld(o: RunOutcome, cut: Cut): RunOutcome {
   return keepOnly(o, new Set(best.map((x) => x.s)), most, by);
 }
 
-const withRooms = new WeakMap<RunOutcome, { readonly room: number; readonly out: RunOutcome }>();
+const withRooms = new WeakMap<RunOutcome, { readonly k: number; readonly out: RunOutcome }>();
 
 /** Of `room` for so many parts of each of several queries: those that need little have all of it, the others share the rest alike. */
 export function roomsOf(needs: readonly number[], room = MAX_SERIES): readonly number[] {
@@ -167,27 +167,27 @@ export function roomsOf(needs: readonly number[], room = MAX_SERIES): readonly n
   return out;
 }
 
-/** How many parts a chart of parts has of it: its series, and what the others add up to. */
-export const partsOf = ({ result: r, other }: RunOutcome): number =>
-  r.kind === 'series' ? r.series.length + (other === undefined ? 0 : 1) : 1;
+/** How many parts a chart has of it: its series, and where it is one of parts (`isStack`) what the others add up to. */
+export const partsOf = ({ result: r, other }: RunOutcome, isStack = true): number =>
+  r.kind === 'series' ? r.series.length + (isStack && other !== undefined ? 1 : 0) : 1;
 
 /**
- * `o` for a chart that has what was left out as one more part (`withOther`) and `room` for so many parts: where they are more, the
- * least are left out.
+ * `o` for a chart with `room` for so many parts, of which what was left out is one where it is a chart of parts (`withOther`): where
+ * they are more, the least are left out.
  */
-export function withRoom(o: RunOutcome, room = MAX_SERIES): RunOutcome {
+export function withRoom(o: RunOutcome, room = MAX_SERIES, isStack = true): RunOutcome {
   const { result: r, planned, other, readFor } = o;
   const { top } = planned;
-  if (r.kind !== 'series' || partsOf(o) <= room) return o;
-  const held = withRooms.get(o);
-  if (held?.room === room) return held.out;
+  if (r.kind !== 'series' || partsOf(o, isStack) <= room) return o;
   const by = top?.by ?? readFor?.by ?? 'mean';
   const isLowest = planned.rank?.applied === true && planned.rank.op === 'bottomk';
   const order = ranked(r.series, by).map((x) => x.s);
   // Without a sum of the others nothing stands for them.
-  const k = top === undefined || other !== undefined ? room - 1 : room;
+  const k = isStack && (top === undefined || other !== undefined) ? room - 1 : room;
+  const held = withRooms.get(o);
+  if (held?.k === k) return held.out;
   const out = keepOnly(o, new Set((isLowest ? order.reverse() : order).slice(0, k)), k, by);
-  withRooms.set(o, { room, out });
+  withRooms.set(o, { k, out });
   return out;
 }
 

@@ -29,7 +29,7 @@ import { partsOf, roomsOf, withOther, withRoom } from '../cut';
 import { seriesCounts } from '../statusText';
 import { STRING_PLAN, type ExploreRun, type RunOutcome } from '../useExploreRun';
 import { reading } from './asked';
-import { drawnNow, queriesNow, type DrawnNow, type QueryNow } from './nowDrawn';
+import { drawnNow, isOfSeveral, queriesNow, type DrawnNow, type QueryNow } from './nowDrawn';
 import {
   coverageOf,
   highestLast,
@@ -96,21 +96,30 @@ const isSum = (key: string): boolean => isMadeUp(key) && !isSide(key);
 const NO_UNIT: Unit = { kind: 'none' };
 const axisUnit = (spec: VisSpec, all: Unit): Unit => (spec.kind === 'line' ? spec.unit : all);
 
-/** Several queries in one stack share what a chart can draw, so that it has of each its highest and what its others add up to. */
-function inBars(now: readonly QueryNow[]): readonly QueryNow[] {
-  const rooms = roomsOf(now.map((q) => (q.shown === null ? 0 : partsOf(q.shown))));
+/**
+ * Several queries in one chart over time share what it can draw, so that it has the highest of each. `isStack`: and what its others
+ * add up to.
+ */
+function sharing(now: readonly QueryNow[], isStack: boolean): readonly QueryNow[] {
+  const isOverTime = now.every(
+    ({ shown }) => shown?.result.kind !== 'series' || shown.result.source === 'range',
+  );
+  if (!isOverTime) return now;
+  const rooms = roomsOf(now.map((q) => (q.shown === null ? 0 : partsOf(q.shown, isStack))));
   return now.map((q, i) =>
-    q.shown === null ? q : { ...q, shown: withRoom(q.shown, rooms[i] ?? 0) },
+    q.shown === null ? q : { ...q, shown: withRoom(q.shown, rooms[i] ?? 0, isStack) },
   );
 }
 
 export function useDrawing(p: DrawingInput): Drawing {
   const { tenant, queries, each, runs, main, saidUnit, isolatedKey, cmp, line } = p;
   const isBars = p.vis === 'bars';
+  // A heatmap among several is lines.
+  const isShared = isOfSeveral(queries) && ['bars', 'line', 'auto', 'heatmap'].includes(p.vis);
   const mine = useMemo(() => {
     const now = queriesNow(queries, each, runs, saidUnit);
-    return isBars ? inBars(now) : now;
-  }, [queries, each, runs, saidUnit, isBars]);
+    return isShared ? sharing(now, isBars) : now;
+  }, [queries, each, runs, saidUnit, isBars, isShared]);
   // A line has its colour for as long as the queries stay, whatever comes and goes beside it.
   const question = useMemo(
     () => JSON.stringify(queries.map((q) => [q.letter, q.text, q.raw])),
@@ -268,8 +277,21 @@ export function useDrawing(p: DrawingInput): Drawing {
         ? present
         : present.filter((s) => of.includes(merged.lines.get(s.key)?.at ?? -1));
     // Of all that are drawn: one whose earlier time isn't read leaves it open whether there was any data.
-    return { ...coverageOf(lines, series), all: present.length };
-  }, [ago, earlier.settled, earlier.read, present, merged]);
+    // A line that only had no room isn't gone.
+    const noRoom = new Set(
+      merged === null
+        ? []
+        : mine.flatMap((q) => {
+            const all = each[q.at]?.shown;
+            return all == null || all === q.shown
+              ? []
+              : seriesOf(all.result).map((s) => keyOf(q.letter, s.key));
+          }),
+    );
+    for (const s of present) noRoom.delete(s.key);
+    const then = series.filter((s) => !noRoom.has(s.key));
+    return { ...coverageOf(lines, then), all: present.length };
+  }, [ago, earlier.settled, earlier.read, present, merged, mine, each]);
   const formats = drawing?.formats ?? null;
   const highest = useMemo(() => {
     // What the others add up to is no series that an alert could be about.

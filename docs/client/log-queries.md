@@ -101,10 +101,14 @@ must therefore take its text from `countQuery`:
 
 ```ts
 countQuery('{app="shop"} | json | status!="500"', { range: '5m' });
-// sum(count_over_time({app="shop"} | json | status!="500" | drop __error__, __error_details__ | keep pulsus_dash_field [5m]))
+// sum(count_over_time({app="shop"} | json | status!="500" | drop __error__, __error_details__ | keep app [5m]))
+countQuery('{app="shop"} | level="error"', { range: '5m' });
+// sum(count_over_time({app="shop"} | level="error" [5m]))
 ```
 
-It drops the errors at the end, after the query's own stages, so it counts all lines that the list shows. `keep` makes them one series; with `by: 'status'` there is one for each value.
+It drops the errors at the end, after the query's own stages, so it counts all lines that the list shows. `keep` names the first label of the selector, so that the lines are few series inside the sum
+instead of nearly one each; with `by: 'status'` it names that, and there is one for each value. Where no stage can fail or adds labels (only filters of the line, conditions with a text, `drop`, `keep`, `decolorize`)
+neither is needed, and neither is written.
 
 ## Queries that count
 
@@ -137,11 +141,11 @@ aggregation; `top`; and `part.after`, conditions after the number, which are wri
 | `group`, `ungroup` | One curve for each value of a label or field. Of lines: of their rate. `many`: the ten highest, if there is no top yet. `ungroup` without a name takes out the whole grouping, also `without (…)` |
 | `top` | The `n` highest or lowest curves, 1 to 1,000; `null` for all. If it was set for a label with many values, that goes too |
 
-**Lines that can't be read** have an error, and the database refuses a count with one of them. So an edit that brings a stage that can fail (a parser, a comparison, a new line) also writes what follows. It stays until the lines are shown again. Counted lines get it with any stage at once, when they are counted: `keep` makes one series of the lines inside the `sum`:
+**Lines that can't be read** have an error, and the database refuses a count with one of them. So an edit that brings a stage that can fail (a parser, a comparison, a new line) also writes what follows. Counted lines lose it with the last such stage, a number when the lines are shown again; what a person typed stays:
 
 | Counted | Written | `unreadOf(part)`, `unreadWords(part)` |
 |---|---|---|
-| lines | `\| drop __error__, __error_details__ \| keep <labels of the group>` | `counted`: "Lines that can't be read are counted too." |
+| lines | `\| drop __error__, __error_details__ \| keep <labels of the group, or the selector's first label>` | `counted`: "Lines that can't be read are counted too." |
 | a number | `\| drop … \| keep <labels>, f \| unwrap f \| __error__=""` | `left-out`: "Lines without a number in f are left out." |
 | typed, without these | stays as it is | `refused`: "If a single line can't be read, the source refuses this count." |
 
@@ -161,7 +165,7 @@ Reasons of its own, with words from `whyNotCounted(reason)`:
 | `top` | Not a whole number from 1 to 1,000 |
 
 **Give the whole answer to the next edit here too.** It knows which stages are there for the count (`made`). From a text alone, after a reload, `drop` and `keep` at the end may be a person's: they serve the count and its groups, but stay when the lines are
-shown again, unless the name `pulsus_dash_field` is in them.
+shown again, unless the count has no group and they are to the letter what a press writes.
 
 A parser stays as long as the group or the number may read what it finds, so `remove` of it is refused with `no-part`, even if its chip offers it.
 

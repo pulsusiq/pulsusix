@@ -73,7 +73,7 @@ func (l bookLine) text() string {
 }
 
 var (
-	bookStage = regexp.MustCompile(`^(?:(json|logfmt)(?: pulsus_dash_field="(?:\[\\"(\w+)\\"\]|(\w+))")?|(drop|keep) .*|(\w+)(=~|!~|!=|=)("(?:[^"\\]|\\.)*"))$`)
+	bookStage = regexp.MustCompile(`^(?:(json|logfmt)(?: counted_field="(?:\[\\"(\w+)\\"\]|(\w+))")?|(drop|keep) .*|(\w+)(=~|!~|!=|=)("(?:[^"\\]|\\.)*"))$`)
 	bookRange = regexp.MustCompile(` \[((?:\d+[a-z]+)+)\]\)`)
 	bookBy    = regexp.MustCompile(`sum by \((\w+)\)`)
 )
@@ -107,7 +107,7 @@ func (l bookLine) passes(t string) map[string]string {
 					has["__error__"] = "x"
 				}
 			} else if path := m[2] + m[3]; path != "" {
-				has["pulsus_dash_field"] = l.fields[path]
+				has["counted_field"] = l.fields[path]
 			} else {
 				maps.Copy(has, l.fields)
 			}

@@ -224,7 +224,7 @@ func guideFake() *pulsusfake.Fake {
 			Response: pulsusfake.Response{Status: 200, Headers: map[string]string{"Content-Type": "application/json"}, Body: json.RawMessage(answer)}})
 	}
 	body("guide-cardinality", "GET", "/api/v1/status/tsdb", `{"status":"success","data":{"headStats":{"numSeries":1300},"seriesCountByMetricName":[{"name":"http_requests_total","value":1200},{"name":"up","value":100}]}}`)
-	body("guide-values", "GET", "/api/logs/v1/query", `{"status":"success","data":{"resultType":"vector","result":[{"metric":{"pulsus_dash_field":"200"},"value":[1,"2880"]},{"metric":{"pulsus_dash_field":"502"},"value":[1,"720"]}]}}`)
+	body("guide-values", "GET", "/api/logs/v1/query", `{"status":"success","data":{"resultType":"vector","result":[{"metric":{"counted_field":"200"},"value":[1,"2880"]},{"metric":{"counted_field":"502"},"value":[1,"720"]}]}}`)
 	return pulsusfake.New(append(ts, pulsusfake.Default()...), pulsusfake.Options{Generate: true, Traces: true})
 }
 

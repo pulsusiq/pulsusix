@@ -315,7 +315,7 @@ func TestLogFieldsTooMuch(t *testing.T) {
 }
 
 func TestLogFieldValues(t *testing.T) {
-	const vector = `{"metric":{"pulsus_dash_field":"502"},"value":[1767229200,"360"]},{"metric":{"pulsus_dash_field":"200"},"value":[1767229200,"3240"]}`
+	const vector = `{"metric":{"counted_field":"502"},"value":[1767229200,"360"]},{"metric":{"counted_field":"200"},"value":[1767229200,"3240"]}`
 	ask := func(t *testing.T, src *lineSource, extra string) (api.LogqlFieldValuesResponse, []upReq) {
 		t.Helper()
 		u := newLogUpstream(t, src.serve)
@@ -330,7 +330,7 @@ func TestLogFieldValues(t *testing.T) {
 	if !out.Exact || *out.Lines != 3600 || out.Reason != nil || !out.More || len(out.Values) != 1 || out.Values[0].Lines != 3240 || out.Field.Distinct != 2 || len(reqs) != 6 {
 		t.Errorf("%+v, %d requests", out, len(reqs))
 	}
-	if q := reqs[5].Form; q.Get("query") != `topk(2, sum by (pulsus_dash_field) (count_over_time({app="x"} | json pulsus_dash_field="[\"status\"]" | __error__="" | pulsus_dash_field!="" | keep pulsus_dash_field [1h])))` ||
+	if q := reqs[5].Form; q.Get("query") != `topk(2, sum by (counted_field) (count_over_time({app="x"} | json counted_field="[\"status\"]" | __error__="" | counted_field!="" | keep counted_field [1h])))` ||
 		q.Get("time") != logHi {
 		t.Errorf("%v", q)
 	}
@@ -599,7 +599,7 @@ func TestLogFieldsOfPartlyReadLines(t *testing.T) {
 			}
 			return `{"svc":"a"}`
 		}
-		src := &lineSource{everyMs: 20_000, line: line, values: `{"metric":{"pulsus_dash_field":"a"},"value":[1767229200,"180"]}`} // 180 lines
+		src := &lineSource{everyMs: 20_000, line: line, values: `{"metric":{"counted_field":"a"},"value":[1767229200,"180"]}`} // 180 lines
 		u := newLogUpstream(t, src.serve)
 		h, _ := queryGateway(t, u.URL, pulsusdb.Options{})
 		out := getJSON[api.LogqlFieldsResponse](t, postJSON(h, fieldsPath, fieldsBody(`{app="x"}`, "")))

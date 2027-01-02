@@ -157,4 +157,30 @@ test.describe('e2e:series-shown on the PromQL page', () => {
     await choose(page, page, 'Top 10');
     await expect(page.getByRole('heading', { name: '10 of 412 series' })).toBeVisible();
   });
+
+  test('until a range is read the page is about the lines that show, and it can be stopped', async ({
+    page,
+  }) => {
+    await open(page, '/t/demo/query/promql?from=now-1h&to=now&refresh=off&q=stub_wide');
+    await expect(menuOf(page)).toHaveAccessibleName('Series shown: Top 50 of 412 by average');
+    await page.evaluate(() => {
+      localStorage.setItem('pulsus-dash.stub.queryDelayMs', '60000');
+    });
+    await choose(page, page, 'Range');
+    await expect.poll(() => searchOf(page)['shown']).toBe('range');
+    await expect(page.locator('[data-old] [data-chart-frame]')).toBeVisible();
+    await expect(menuOf(page)).toHaveAccessibleName('Series shown: Top 50 of 412 by average');
+    await page.getByRole('button', { name: 'Stop' }).click();
+    await expect(page.getByText('Stopped. These are the lines from before.')).toBeVisible();
+    await page.evaluate(() => {
+      localStorage.removeItem('pulsus-dash.stub.queryDelayMs');
+    });
+    await page.getByRole('button', { name: 'Read again' }).click();
+    await expect(menuOf(page)).toHaveText('Range of 412');
+    // One series has the menu too: it is the way back.
+    await page.getByRole('button', { name: 'Average of all' }).click();
+    await expect.poll(() => searchOf(page)['q']).toBe('avg(stub_wide)');
+    await choose(page, page, 'Top 50');
+    await expect.poll(() => searchOf(page)['shown']).toBe('top50');
+  });
 });

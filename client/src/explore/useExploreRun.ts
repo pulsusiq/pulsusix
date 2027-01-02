@@ -25,7 +25,13 @@ import { chunkable, earlierLoad, planRangeView } from '../boards/rangeView';
 import { useAnswers } from '../data/answered';
 import { isShown } from '../data/isShown';
 import { whenFree } from '../data/whenFree';
-import { refusedForCost, StoreBypass, type Assembled, type RangeView } from '../data/rangeStore';
+import {
+  refusedForCost,
+  StoreBypass,
+  type Answered,
+  type Assembled,
+  type RangeView,
+} from '../data/rangeStore';
 import type { PlannedQuery, RangeResult, RankStat } from '../data/decode';
 import { rankedKind, rankToSend, topBy, type RankBy } from '../boards/rank';
 import type { LabelFilter, TopRequest } from '../api/types';
@@ -61,6 +67,8 @@ export interface RunOutcome {
   readonly result: ExploreResult;
   /** The choice that it was read for (`holds`); absent: nothing was chosen. */
   readonly readFor?: Cut;
+  /** The answer of one request as it came, when that was all there is: the range store is filled with it. */
+  readonly whole?: Answered;
   /** What the series left out add up to (T07-044); absent: none are, or nobody knows. */
   readonly other?: SeriesFrame;
   /** Through the range store (#304 Part B §2): the scope epoch it was assembled under. */
@@ -224,9 +232,6 @@ function isAbort(e: unknown): boolean {
   return e instanceof DOMException && e.name === 'AbortError';
 }
 
-/** What took the source longer isn't read once more behind its answer, only to have its parts at hand for a pan. */
-const QUICK_MS = 3_000;
-
 /** The most that is read of another time beside an answer: no more are told apart. */
 const MOST_BESIDE = 1000;
 
@@ -360,18 +365,14 @@ export function useExploreRun(a: RunInput): ExploreRun {
     mine !== null
       ? mine.outcome.planned.top === undefined
       : planned !== null && !bypassed && store.peek(planned)?.stale.length === 0;
-  // Its first answer came in one request: the store reads its parts behind it, and then what lies beside them.
-  const isAnswered =
-    most !== null &&
-    mine?.run === askedRun &&
-    mine.outcome.scope === undefined &&
-    mine.outcome.durationMs <= QUICK_MS;
+  // Its first answer came in one request: the store is filled with it, and reads what lies beside it in the background.
+  const filling = most !== null && mine?.run === askedRun ? mine.outcome.whole : undefined;
   // Whether what there is has what is chosen now; the store gives all, which isn't always enough to choose from here.
   const isHeld = mine === null || holds(mine.outcome, choice);
   const view = useMemo(() => {
     if (planned === null || bypassed || (most !== null && !(isWhole && isHeld))) return null;
-    return isAnswered ? { ...planned, answered: true } : planned;
-  }, [planned, bypassed, most, isWhole, isHeld, isAnswered]);
+    return filling === undefined ? planned : { ...planned, answered: filling };
+  }, [planned, bypassed, most, isWhole, isHeld, filling]);
   // What a source that doesn't give all series said is repeated while the same range moves on, and no longer.
   const [told, setTold] = useState<(Known & { readonly many: Many }) | null>(null);
   const isNow = (k: Known | null): boolean =>
@@ -538,7 +539,9 @@ export function useExploreRun(a: RunInput): ExploreRun {
         if (r.scope !== undefined && r.scope !== null) {
           store.observeScope(tenant, r.scope, store.now());
         }
-        return done(r.planned, asOf(fromRange(r), toMs, toNow));
+        const out = done(r.planned, asOf(fromRange(r), toMs, toNow));
+        const isAll = r.planned.top === undefined && !r.completeness.truncated;
+        return isAll ? { ...out, whole: { result: r, epoch, anchorMs } } : out;
       }
       const r = await whenFree(signal, shown, () =>
         api.queryInstant(

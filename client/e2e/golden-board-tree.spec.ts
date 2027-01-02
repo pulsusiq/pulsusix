@@ -143,7 +143,8 @@ const SCENES: Readonly<Record<string, Scene>> = {
     dialog: true,
     act: async (page) => {
       await ask('Move to…')(page);
-      await page.getByRole('dialog').getByRole('treeitem', { name: 'Shop' }).click();
+      // A click of the browser driver scrolls by itself, and not always alike: here only the list does.
+      await page.getByRole('dialog').getByRole('treeitem', { name: 'Shop' }).dispatchEvent('click');
     },
   },
   delete: { seed: DEEP, url: 'admin', opened: KAFKA, dialog: true, act: ask('Delete…') },

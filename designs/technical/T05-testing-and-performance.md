@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Review |
-| **Version** | 1.341-rc · 2027-01-02 |
+| **Version** | 1.342-rc · 2027-01-02 |
 | **Milestone** | M-UI0 (pyramid skeleton, goldens, R1 harness, lab (a)(b), perf gates blocking) → M-UI1 (gallery corpus, replay, lab (c), RUM) → M-UI4 (incident corpus, bug-report replay) |
 | **Related ADRs** | [ADR-0014](../adr/0014-typescript-react-web-client.md), [ADR-0015](../adr/0015-go-bff.md) (both supersede ADR-0001), [ADR-0003](../adr/0003-wgpu-rendering.md), [ADR-0007](../adr/0007-in-house-vis-engine.md), [ADR-0006](../adr/0006-pulsusdb-and-postgres.md), [ADR-0012](../adr/0012-derived-state-in-postgres.md) |
 | **Source draft** | plans/tech/T05-testing-and-performance.md (not tracked) |
@@ -2581,5 +2581,6 @@ Meta-testing:
 | 1.337-rc | 2027-01-02 | §7.1 `unit:tooltip-single`; `e2e:prom-page` the tooltip about one line; `e2e:panel-tooltip` the labels of the one (T27-016) |
 | 1.338-rc | 2027-01-02 | §7.1 `unit:value-grab`, `unit:grab-row`, `unit:value-grab-dialog`, `e2e:value-grab` |
 | 1.339-rc | 2027-01-02 | §7.1 `e2e:pointer-at-rest` the card of `single` |
-| 1.340-rc | 2027-01-02 | §7.1 the tests of how many series show (VIZ-153, T07-044) |
-| 1.341-rc | 2027-01-02 | §7.1 `unit:prom-choice` (T07-044) |
+| 1.340-rc | 2027-01-02 | §7.1 the lines of the audit log (ENT-019): `itest:audit-export-only-when-configured`, `itest:audit-lines-cursor`, `-migration`, `-old-binary`, `-order`, `-away`, `-twice`, `-withheld`, `-hang`, `-hang-stop`, `-slow`, `-unread`, `-start`, `-failing-word`, `-rules`, `unit:audit-line`, `unit:audit-line-file`, `unit:audit-line-full`, `unit:audit-lines-config`, `unit:audit-sentences`; `itest:audit-every-change` holds each line against its entry |
+| 1.341-rc | 2027-01-02 | §7.1 the tests of how many series show (VIZ-153, T07-044) |
+| 1.342-rc | 2027-01-02 | §7.1 `unit:prom-choice` (T07-044) |

@@ -33,6 +33,7 @@ import type {
   CameraKey,
   ChartEngine,
   ChartFrame,
+  DrawnEvent,
   EventMarker,
   FrameData,
   FrameEvents,
@@ -92,6 +93,7 @@ const FORWARDED: Readonly<Record<keyof FrameEvents, true>> = {
   geoMarks: true,
   wheelHint: true,
   viewFixedHint: true,
+  blank: true,
   view3d: true,
 };
 const EVENTS = Object.keys(FORWARDED) as (keyof FrameEvents)[];
@@ -263,6 +265,10 @@ export class RoutingEngine implements ChartEngine {
   }
 }
 
+/** Whether `w` is the same range as `was` some time later, as a refresh makes it. */
+const isNextOf = (was: TimeWindow, w: TimeWindow): boolean =>
+  w.toMs - w.fromMs === was.toMs - was.fromMs && w.fromMs >= was.fromMs && w.fromMs < was.toMs;
+
 class RoutingFrame implements ChartFrame {
   private readonly state: State = {
     view: '2d',
@@ -286,6 +292,10 @@ class RoutingFrame implements ChartFrame {
   /** The last hover forwarded from the bound frame was not null. */
   private hoverShown = false;
   private readonly created: Element[] = [];
+  /** A copy of the picture of before, over a canvas with nothing on it yet. */
+  private still: HTMLCanvasElement | null = null;
+  /** The bound frame has drawn at the size that it has now. */
+  private isDrawn = false;
   private observer: MutationObserver | null = null;
   /** The engine failed this frame (`failed`): it never goes back to the engine (plan §3.5). */
   private frameFailed = false;
@@ -321,6 +331,7 @@ class RoutingFrame implements ChartFrame {
 
   /** Binds or rebinds the frame for `spec` (the table at the head of this file). */
   private route(spec: VisSpec): void {
+    if (this.state.spec !== undefined && this.state.spec.kind !== spec.kind) this.loseStill();
     this.state.spec = spec;
     if (this.inner !== null && !this.on2d) {
       if (this.engineKind(spec)) {
@@ -328,6 +339,7 @@ class RoutingFrame implements ChartFrame {
         return;
       }
       // The kind swap: Canvas 2D on a fresh canvas, without a notice.
+      this.dropStill();
       this.swapOut();
       this.bindCanvas2d(this.freshCanvas());
       return;
@@ -389,6 +401,8 @@ class RoutingFrame implements ChartFrame {
       return;
     }
     if (this.mode === 'bound' && this.on2d && this.engineKind(spec) && this.usable()) {
+      // The same chart: what shows stays until the engine has drawn, which on a slow device takes seconds.
+      this.keepStill();
       this.rebind(b);
     }
   }
@@ -401,6 +415,37 @@ class RoutingFrame implements ChartFrame {
     const fresh = this.freshCanvas();
     this.swapOut();
     this.bindWasm(b, fresh);
+  }
+
+  /** Copies the live canvas over the one that comes: disposing of its frame clears it. */
+  private keepStill(): void {
+    const { live } = this;
+    // In a hidden tab nothing is drawn, and a resize clears what was.
+    if (!this.isDrawn || live.width === 0 || live.height === 0) return;
+    const still = document.createElement('canvas');
+    still.width = live.width;
+    still.height = live.height;
+    const ctx = still.getContext('2d');
+    if (ctx === null) return;
+    ctx.drawImage(live, 0, 0);
+    still.className = live.className;
+    // Retired as well: it is no canvas that anybody draws on.
+    still.setAttribute('data-retired', '');
+    still.setAttribute('data-still', '');
+    still.setAttribute('aria-hidden', 'true');
+    this.still = still;
+  }
+
+  private dropStill(): void {
+    this.still?.remove();
+    this.still = null;
+  }
+
+  /** The picture isn't of this chart any more, or nothing will take its place. */
+  private loseStill(): void {
+    if (this.still === null) return;
+    this.dropStill();
+    this.emit('blank', { still: false });
   }
 
   /** Unbinds for a swap: the frame's hover goes with it, once. */
@@ -430,11 +475,13 @@ class RoutingFrame implements ChartFrame {
   }
 
   setTimeWindow(w: TimeWindow, motion?: TimeMotion): void {
+    if (this.state.window !== undefined && !isNextOf(this.state.window, w)) this.loseStill();
     this.state.window = w;
     this.inner?.setTimeWindow(w, motion);
   }
 
   setTheme(theme: ThemeName): void {
+    if (theme !== this.state.theme) this.loseStill();
     this.state.theme = theme;
     this.inner?.setTheme(theme);
   }
@@ -469,7 +516,10 @@ class RoutingFrame implements ChartFrame {
   }
 
   resize(cssWidth: number, cssHeight: number, dpr: number): void {
-    this.state.size = [cssWidth, cssHeight, dpr];
+    const next = [cssWidth, cssHeight, dpr] as const;
+    if (!next.every((x, i) => x === this.state.size?.[i])) this.loseStill();
+    this.state.size = next;
+    this.isDrawn = false;
     this.inner?.resize(cssWidth, cssHeight, dpr);
   }
 
@@ -490,6 +540,7 @@ class RoutingFrame implements ChartFrame {
     this.stopBootWait();
     this.original.parentElement?.removeAttribute('data-engine-reason');
     this.mode = 'disposed';
+    this.dropStill();
     this.unbind();
     this.observer?.disconnect();
     this.observer = null;
@@ -511,14 +562,24 @@ class RoutingFrame implements ChartFrame {
     }
   }
 
+  private isOfSize({ cssWidth, cssHeight }: DrawnEvent): boolean {
+    const [w, h] = this.state.size ?? [];
+    return cssWidth === w && cssHeight === h;
+  }
+
   /** Attaches `frame` and replays the state into it, in order (plan §3.5). */
   private attach(frame: ChartFrame): void {
     this.inner = frame;
     this.mode = 'bound';
+    this.isDrawn = false;
     for (const e of EVENTS) {
       this.innerOffs.push(
         frame.on(e, (ev) => {
           if (e === 'hover') this.hoverShown = ev !== null;
+          if (e === 'drawn' && this.isOfSize(ev as DrawnEvent)) {
+            this.isDrawn = true;
+            this.dropStill();
+          }
           this.emit(e, ev);
         }),
       );
@@ -582,6 +643,7 @@ class RoutingFrame implements ChartFrame {
       this.attach(this.engine.fallback.createFrame(canvas, this.init));
     } catch {
       this.mode = 'bound';
+      this.loseStill();
       console.warn('pulsus chart: the basic renderer could not make the frame');
     }
   }
@@ -647,6 +709,8 @@ class RoutingFrame implements ChartFrame {
         attributeFilter: ['aria-label', 'class'],
       });
     }
+    if (this.still !== null) fresh.after(this.still);
+    this.emit('blank', { still: this.still !== null });
     return fresh;
   }
 

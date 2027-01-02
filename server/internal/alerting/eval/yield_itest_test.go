@@ -379,10 +379,10 @@ func TestYieldPastPartitionedStandby(t *testing.T) {
 					t.Errorf("A yielded to %v, want C %s", r.attrs["peer"], cn.self.Instance)
 				}
 			}
+			// C may lead before B has tried: both hear of it at the same time.
+			during := func() bool { return len(storeB.acquiresIn(yieldAt, yieldAt.Add(itestParams.TTL))) > 0 }
+			waitFor(t, itestParams.TTL, "B's acquire attempt during the handoff (its NOTIFY)", during)
 			barred := storeB.acquiresIn(yieldAt, yieldAt.Add(itestParams.TTL))
-			if len(barred) == 0 {
-				t.Error("B made no acquire attempt during the handoff (its NOTIFY)")
-			}
 			for _, r := range barred {
 				if r.acquired || r.err != nil {
 					t.Errorf("B's attempt during the handoff: acquired %v, err %v; want barred", r.acquired, r.err)

@@ -3,8 +3,13 @@
  * ChartFrame, which keeps its reference; this rule outranks ChartFrame's `.canvas { display:
  * block }` without editing it (T18-004: styles from a stylesheet or CSSOM only).
  */
-:global(canvas[data-retired]) {
+:global(canvas[data-retired]:not([data-still])) {
   display: none !important;
+}
+
+/* The picture of before, until the engine has drawn on the canvas under it. */
+:global(canvas[data-still]) {
+  pointer-events: none;
 }
 
 .notice {
